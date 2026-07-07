@@ -1,0 +1,24 @@
+# Build output
+bin/
+obj/
+
+# Visual Studio and user settings
+.vs/
+*.user
+*.suo
+
+# Local tools and temporary files
+.agents/
+.config/
+tmp/
+wwwroot/uploads/
+
+# Local configuration and secrets
+appsettings.json
+
+# Archives
+*.rar
+
+# OS files
+.DS_Store
+Thumbs.db
