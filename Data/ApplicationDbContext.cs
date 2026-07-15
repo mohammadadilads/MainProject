@@ -52,7 +52,9 @@ public class ApplicationDbContext : DbContext
         foreach (var entry in entries)
         {
             var changes = entry.Properties.Where(p => entry.State == EntityState.Deleted || p.IsModified)
-                .Select(p => $"{p.Metadata.Name}: '{p.OriginalValue}' -> '{(entry.State == EntityState.Deleted ? "[deleted]" : p.CurrentValue)}'");
+                .Select(p => p.Metadata.Name == nameof(User.PasswordHash)
+                    ? $"{p.Metadata.Name}: [changed]"
+                    : $"{p.Metadata.Name}: '{p.OriginalValue}' -> '{(entry.State == EntityState.Deleted ? "[deleted]" : p.CurrentValue)}'");
             string id = string.Join(",", entry.Properties.Where(p => p.Metadata.IsPrimaryKey()).Select(p => p.CurrentValue?.ToString()));
             AuditLogs.Add(new AuditLog { ClientId = session!.GetInt32("ClientId") ?? 0, ActorUserId = actorId, ActorName = actor, Action = entry.State == EntityState.Deleted ? "Deleted" : "Updated", EntityType = entry.Metadata.ClrType.Name, EntityId = id, Changes = string.Join(Environment.NewLine, changes) });
         }
@@ -113,6 +115,10 @@ public class ApplicationDbContext : DbContext
             entity.Property(x => x.UserAccessRightId).IsRequired(false);
             entity.Property(x => x.AnnualPreventiveDueDate).HasColumnType("date").IsRequired(false);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasOne(x => x.DeviceDropdownMaster)
+                .WithMany()
+                .HasForeignKey(x => x.DeviceDropdownMasterId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.UserAccessRight)
                 .WithMany()
                 .HasForeignKey(x => x.UserAccessRightId)
@@ -133,6 +139,7 @@ public class ApplicationDbContext : DbContext
             entity.Property(x => x.Country).HasMaxLength(100);
             entity.Property(x => x.SupportContact).HasMaxLength(50).IsUnicode(false);
             entity.Property(x => x.SupportEmail).HasMaxLength(150).IsUnicode(false);
+            entity.Property(x => x.LogoPath).HasMaxLength(500).IsUnicode(false);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETDATE()");
         });
@@ -223,6 +230,7 @@ public class ApplicationDbContext : DbContext
             entity.Property(x => x.ImagePath).HasMaxLength(500);
             entity.Property(x => x.Priority).HasMaxLength(20).IsRequired();
             entity.Property(x => x.ResolvedStatus).HasMaxLength(50).HasDefaultValue("pending");
+            entity.Property(x => x.IsDeleted).HasDefaultValue(false);
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETDATE()");
             entity.HasOne(x => x.ReportedByUser)
                 .WithMany()

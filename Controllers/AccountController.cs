@@ -47,6 +47,62 @@ public class AccountController : Controller
         return RedirectToAction("Login");
     }
 
+    [HttpGet]
+    public async Task<IActionResult> ChangePassword()
+    {
+        User? user = await GetLoggedInUserAsync();
+        if (user == null)
+            return RedirectToAction(nameof(Login));
+
+        return View(new ChangePasswordViewModel());
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model)
+    {
+        User? user = await GetLoggedInUserAsync();
+        if (user == null)
+            return RedirectToAction(nameof(Login));
+
+        if (!ModelState.IsValid)
+            return View(model);
+
+        if (!VerifyPassword(user, model.CurrentPassword))
+        {
+            ModelState.AddModelError(nameof(model.CurrentPassword), "The current password is incorrect.");
+            return View(model);
+        }
+
+        if (VerifyPassword(user, model.NewPassword))
+        {
+            ModelState.AddModelError(nameof(model.NewPassword), "The new password must be different from the current password.");
+            return View(model);
+        }
+
+        user.PasswordHash = _passwordHasher.HashPassword(user, model.NewPassword);
+        await _service.SaveChangesAsync();
+
+        TempData["Success"] = "Your password has been changed successfully.";
+        return RedirectToAction(nameof(ChangePassword));
+    }
+
+    private async Task<User?> GetLoggedInUserAsync()
+    {
+        if (HttpContext.Session.GetString("IsLoggedIn") != "true")
+            return null;
+
+        int? userId = HttpContext.Session.GetInt32("UserId");
+        User? user = userId.HasValue
+            ? await _service.Query<User>().FirstOrDefaultAsync(x => x.UserId == userId.Value && x.IsActive)
+            : null;
+
+        if (user == null)
+            HttpContext.Session.Clear();
+
+        return user;
+    }
+
     private bool VerifyPassword(User user, string password)
     {
         if (string.Equals(user.PasswordHash, password, StringComparison.Ordinal))

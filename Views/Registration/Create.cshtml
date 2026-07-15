@@ -112,6 +112,7 @@ const clinicalEngInput = document.getElementById('ClinicalEngNumber');
 const serialNumberInput = document.getElementById('SerialNumber');
 const propertyTagInput = document.getElementById('PropertyTagNumber');
 const annualPreventiveDueDateInput = document.getElementById('AnnualPreventiveDueDate');
+const descriptionInput = document.getElementById('Description');
 const locationMachines = @Html.Raw(ViewBag.LocationMachinesJson ?? "[]");
 
 function toggleOtherDevice() {
@@ -123,8 +124,28 @@ function toggleOtherDevice() {
     }
 }
 
-deviceSelect.addEventListener('change', toggleOtherDevice);
-toggleOtherDevice();
+function populateLocationsForDevice() {
+    const currentLocation = locationSelect.value;
+    const locations = [...new Set(locationMachines
+        .filter((machine) => machine.Device === deviceSelect.value)
+        .map((machine) => machine.Location))]
+        .sort((a, b) => a.localeCompare(b));
+
+    locationSelect.innerHTML = '<option value="">Select Location</option>';
+    locations.forEach((location) => {
+        const option = document.createElement('option');
+        option.value = location;
+        option.textContent = location;
+        locationSelect.appendChild(option);
+    });
+    locationSelect.value = locations.includes(currentLocation) ? currentLocation : '';
+    populateMachinesForLocation();
+}
+
+deviceSelect.addEventListener('change', () => {
+    toggleOtherDevice();
+    populateLocationsForDevice();
+});
 
 function clearMachineDetails() {
     clinicalEngInput.value = '';
@@ -144,7 +165,8 @@ function showMachineDetails(machine) {
 
 function populateMachinesForLocation() {
     const selectedLocation = locationSelect.value;
-    const machines = locationMachines.filter((machine) => machine.Location === selectedLocation);
+    const machines = locationMachines.filter((machine) =>
+        machine.Device === deviceSelect.value && machine.Location === selectedLocation);
     const currentMachine = machineSelect.value || machineSelect.dataset.selectedMachine;
 
     machineSelect.innerHTML = '<option value="">Select Machine</option>';
@@ -163,10 +185,15 @@ function populateMachinesForLocation() {
 
 locationSelect.addEventListener('change', populateMachinesForLocation);
 machineSelect.addEventListener('change', () => {
-    const machine = locationMachines.find((item) => item.Location === locationSelect.value && item.EchoMachine === machineSelect.value);
+    const machine = locationMachines.find((item) => item.Device === deviceSelect.value && item.Location === locationSelect.value && item.EchoMachine === machineSelect.value);
     showMachineDetails(machine);
+
+    if (machine) {
+        descriptionInput.value = machine.LatestDescription ?? '';
+    }
 });
 
-populateMachinesForLocation();
+toggleOtherDevice();
+populateLocationsForDevice();
 </script>
 }

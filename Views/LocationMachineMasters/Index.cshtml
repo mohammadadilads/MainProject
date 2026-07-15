@@ -23,6 +23,7 @@
         <table class="table table-hover align-middle app-data-table machine-data-table">
             <thead>
                 <tr>
+                    <th>Device</th>
                     <th>Echo Machine</th>
                     <th>Clinical Eng. #</th>
                     <th>Location</th>
@@ -46,6 +47,7 @@
                     string annualDueText = item.AnnualDueDate ?? item.AnnualPreventiveDueDate?.ToString("MMM-yy") ?? "-";
 
                     <tr class="@rowClass">
+                        <td>@(item.DeviceDropdownMaster?.Name ?? "-")</td>
                         <td>@item.EchoMachine</td>
                         <td>@item.ClinicalEngNumber</td>
                         <td>@item.Location</td>

@@ -28,7 +28,17 @@
             <span aria-hidden="true">&times;</span>
         </button>
         <a class="brand" asp-controller="@(isLoggedIn ? "Registration" : "Account")" asp-action="@(isLoggedIn ? "Create" : "Login")">
-            <span class="brand-mark">H</span>
+            <span class="brand-mark">
+                @if (!string.IsNullOrWhiteSpace(clientConfiguration.LogoUrl))
+                {
+                    <img src="@clientConfiguration.LogoUrl" alt="@(clientConfiguration.ClientName ?? "Application") logo" />
+                }
+                else
+                {
+                    @* <span>H</span> *@
+                    <img src="/uploads/client-logos/client-1.jpg?v=639197319894429456" alt="Hospital CMMS logo">
+                }
+            </span>
             <span>
                 <strong>Hospital CMMS</strong>
                 <small>@(clientConfiguration.ClientName ?? "Maintenance Desk")</small>
@@ -88,7 +98,10 @@
                         </div>
                         <div class="account-menu-title" id="notificationTitle">Notification - 0</div>
                         <div id="notificationList" class="notification-list"></div>
-                        <div class="account-menu-footer"><a asp-controller="Account" asp-action="Logout">Logout</a></div>
+                        <div class="account-menu-footer">
+                            <a class="account-menu-link" asp-controller="Account" asp-action="ChangePassword">Change Password</a>
+                            <a asp-controller="Account" asp-action="Logout">Logout</a>
+                        </div>
                     </div>
                 </div>
                 }

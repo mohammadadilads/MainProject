@@ -35,6 +35,9 @@ public class ConfigureClient
     [EmailAddress]
     public string? SupportEmail { get; set; }
 
+    [Display(Name = "Application Logo")]
+    public string? LogoPath { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedOn { get; set; } = DateTime.Now;

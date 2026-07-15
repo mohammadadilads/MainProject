@@ -149,6 +149,7 @@ public class RegistrationController : Controller
     private async Task LoadLocationDropdownsAsync()
     {
         List<LocationMachineMaster> machines;
+        List<FormResponse> responses;
         try
         {
             IQueryable<LocationMachineMaster> query = _service.Query<LocationMachineMaster>()
@@ -164,10 +165,16 @@ public class RegistrationController : Controller
                     .OrderBy(x => x.Location)
                     .ThenBy(x => x.EchoMachine)
                     .ToListAsync();
+
+            responses = await _service.Query<FormResponse>()
+                .OrderByDescending(x => x.CreatedOn)
+                .ThenByDescending(x => x.Id)
+                .ToListAsync();
         }
         catch (SqlException ex) when (ex.Number == 208 || ex.Number == 207)
         {
             machines = GetDefaultLocationMachines();
+            responses = [];
         }
 
         ViewBag.LocationOptions = machines
@@ -192,14 +199,36 @@ public class RegistrationController : Controller
 
         ViewBag.LocationMachinesJson = JsonSerializer.Serialize(machines.Select(x => new
         {
+            Device = x.DeviceDropdownMaster != null ? x.DeviceDropdownMaster.Name : "Echo",
             x.EchoMachine,
             x.ClinicalEngNumber,
             x.Location,
             x.SerialNumber,
             x.PropertyTagNumber,
             UserAccessRightName = x.UserAccessRight != null ? x.UserAccessRight.Name : null,
-            AnnualPreventiveDueDate = x.AnnualPreventiveDueDate?.ToString("yyyy-MM-dd")
+            AnnualPreventiveDueDate = x.AnnualPreventiveDueDate?.ToString("yyyy-MM-dd"),
+            LatestDescription = GetLatestMachineDescription(responses, x)
         }));
+    }
+
+    private static string? GetLatestMachineDescription(
+        IEnumerable<FormResponse> responses,
+        LocationMachineMaster machine)
+    {
+        string device = machine.DeviceDropdownMaster?.Name ?? "Echo";
+        List<FormResponse> matchingResponses = responses
+            .Where(x =>
+                string.Equals(x.Device, device, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.Location, machine.Location, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.EchoMachine, machine.EchoMachine, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        return matchingResponses
+            .FirstOrDefault(x =>
+                !string.IsNullOrWhiteSpace(machine.ClinicalEngNumber) &&
+                string.Equals(x.ClinicalEngNumber, machine.ClinicalEngNumber, StringComparison.OrdinalIgnoreCase))
+            ?.Description
+            ?? matchingResponses.FirstOrDefault()?.Description;
     }
 
     private async Task<LocationMachineMaster?> GetSelectedMachineAsync(FormResponse model)
@@ -221,10 +250,15 @@ public class RegistrationController : Controller
             }
 
             return await query
-                .FirstOrDefaultAsync(x => x.Location == model.Location && x.EchoMachine == model.EchoMachine);
+                .FirstOrDefaultAsync(x => x.Location == model.Location &&
+                    x.EchoMachine == model.EchoMachine &&
+                    x.DeviceDropdownMaster != null && x.DeviceDropdownMaster.Name == model.Device);
         }
         catch (SqlException ex) when (ex.Number == 208 || ex.Number == 207)
         {
+            if (!string.Equals(model.Device, "Echo", StringComparison.OrdinalIgnoreCase))
+                return null;
+
             return GetDefaultLocationMachines()
                 .FirstOrDefault(x =>
                     string.Equals(x.Location, model.Location, StringComparison.OrdinalIgnoreCase) &&

@@ -1,5 +1,6 @@
 using IncidentRegistrationMvc.Business;
 using IncidentRegistrationMvc.Models;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
@@ -34,6 +35,7 @@ public class LocationMachineMastersController : Controller
             return authResult;
 
         await LoadTypeOptionsAsync();
+        await LoadDeviceOptionsAsync();
         return View(new LocationMachineMaster());
     }
 
@@ -47,10 +49,12 @@ public class LocationMachineMastersController : Controller
 
         Normalize(model);
         await ValidateTypeAsync(model.UserAccessRightId);
+        await ValidateDeviceAsync(model.DeviceDropdownMasterId);
 
         if (!ModelState.IsValid)
         {
             await LoadTypeOptionsAsync();
+            await LoadDeviceOptionsAsync();
             return View(model);
         }
 
@@ -73,6 +77,7 @@ public class LocationMachineMastersController : Controller
             return NotFound();
 
         await LoadTypeOptionsAsync(machine.UserAccessRightId);
+        await LoadDeviceOptionsAsync(machine.DeviceDropdownMasterId);
         return View(machine);
     }
 
@@ -86,10 +91,12 @@ public class LocationMachineMastersController : Controller
 
         Normalize(model);
         await ValidateTypeAsync(model.UserAccessRightId);
+        await ValidateDeviceAsync(model.DeviceDropdownMasterId);
 
         if (!ModelState.IsValid)
         {
             await LoadTypeOptionsAsync(model.UserAccessRightId);
+            await LoadDeviceOptionsAsync(model.DeviceDropdownMasterId);
             return View(model);
         }
 
@@ -98,6 +105,7 @@ public class LocationMachineMastersController : Controller
             return NotFound();
 
         machine.EchoMachine = model.EchoMachine;
+        machine.DeviceDropdownMasterId = model.DeviceDropdownMasterId;
         machine.ClinicalEngNumber = model.ClinicalEngNumber;
         machine.Location = model.Location;
         machine.SerialNumber = model.SerialNumber;
@@ -166,6 +174,46 @@ public class LocationMachineMastersController : Controller
                 Selected = selectedId.HasValue && x.Id == selectedId.Value
             })
             .ToListAsync();
+    }
+
+    private async Task LoadDeviceOptionsAsync(int? selectedId = null)
+    {
+        try
+        {
+            ViewBag.DeviceOptions = await _service.Query<DropdownMaster>()
+                .Where(x => x.IsActive && x.Category == "Device")
+                .OrderBy(x => x.SortOrder)
+                .ThenBy(x => x.Name)
+                .Select(x => new SelectListItem
+                {
+                    Text = x.Name,
+                    Value = x.Id.ToString(),
+                    Selected = x.Id == selectedId
+                })
+                .ToListAsync();
+        }
+        catch (SqlException ex) when (ex.Number == 208)
+        {
+            ViewBag.DeviceOptions = new List<SelectListItem>
+            {
+                new() { Text = "Echo", Value = "1" },
+                new() { Text = "TTE", Value = "2" },
+                new() { Text = "ECG", Value = "3" },
+                new() { Text = "Other", Value = "4" }
+            };
+        }
+    }
+
+    private async Task ValidateDeviceAsync(int? deviceId)
+    {
+        if (!deviceId.HasValue)
+            return;
+
+        bool validDevice = await _service.Query<DropdownMaster>()
+            .AnyAsync(x => x.Id == deviceId.Value && x.IsActive && x.Category == "Device");
+
+        if (!validDevice)
+            ModelState.AddModelError(nameof(LocationMachineMaster.DeviceDropdownMasterId), "Please select a valid active device.");
     }
 
     private async Task ValidateTypeAsync(int? userAccessRightId)

@@ -13,5 +13,7 @@
     <Compile Include="..\Models\**\*.cs" Link="Models\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\Data\ApplicationDbContext.cs" Link="Data\ApplicationDbContext.cs" />
     <Compile Include="..\Services\ClientConfigurationService.cs" Link="Services\ClientConfigurationService.cs" />
+    <Compile Include="..\Services\IClientLogoStorage.cs" Link="Services\IClientLogoStorage.cs" />
+    <Compile Include="..\Services\ClientLogoStorage.cs" Link="Services\ClientLogoStorage.cs" />
   </ItemGroup>
 </Project>

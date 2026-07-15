@@ -17,13 +17,41 @@
 
 <div class="card">
     <div class="card-body p-4">
-        <form asp-action="Index" method="post">
+        <form asp-action="Index" method="post" enctype="multipart/form-data">
             @Html.AntiForgeryToken()
             <input asp-for="Id" type="hidden" />
             <input asp-for="CreatedOn" type="hidden" />
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
 
             <div class="row g-3">
+                <div class="col-12">
+                    <label for="LogoFile" class="form-label">Application Logo</label>
+                    <div class="logo-upload-panel">
+                        <div class="logo-preview" id="logoPreview">
+                            @if (ViewBag.LogoUrl is string logoUrl)
+                            {
+                                <img src="@logoUrl" alt="Current application logo" />
+                            }
+                            else
+                            {
+                                @* <span>H</span> *@
+                                <img src="/uploads/client-logos/client-1.jpg?v=639197319894429456" alt="Hospital CMMS logo">
+                            }
+                        </div>
+                        <div class="flex-grow-1">
+                            <input id="LogoFile" name="LogoFile" type="file" class="form-control" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+                            <div class="form-text">PNG, JPG, or WebP. Maximum file size: 2 MB.</div>
+                            <span class="text-danger field-validation-valid" data-valmsg-for="LogoFile" data-valmsg-replace="true"></span>
+                            @if (ViewBag.LogoUrl != null)
+                            {
+                                <div class="form-check mt-2">
+                                    <input id="RemoveLogo" name="RemoveLogo" value="true" type="checkbox" class="form-check-input" />
+                                    <label for="RemoveLogo" class="form-check-label">Remove current logo</label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
                 <div class="col-md-8">
                     <label asp-for="ProjectTitle" class="form-label"></label>
                     <input asp-for="ProjectTitle" class="form-control" />
@@ -79,3 +107,24 @@
         </form>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        document.getElementById('LogoFile')?.addEventListener('change', function () {
+            const file = this.files?.[0];
+            if (!file) return;
+
+            const preview = document.getElementById('logoPreview');
+            const imageUrl = URL.createObjectURL(file);
+            preview.innerHTML = '';
+            const image = document.createElement('img');
+            image.src = imageUrl;
+            image.alt = 'Selected application logo';
+            image.onload = () => URL.revokeObjectURL(imageUrl);
+            preview.appendChild(image);
+
+            const removeLogo = document.getElementById('RemoveLogo');
+            if (removeLogo) removeLogo.checked = false;
+        });
+    </script>
+}

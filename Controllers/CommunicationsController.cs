@@ -14,6 +14,8 @@ public class CommunicationsController : Controller
         int? userId = await ActiveUserIdAsync();
         if (!userId.HasValue) return RedirectToAction("Login", "Account");
         bool admin = IsAdmin();
+        if (reportId.HasValue && !await _service.Query<FormResponse>().AnyAsync(x => x.Id == reportId.Value))
+            return NotFound();
         var query = _service.Query<ReportMessage>()
             .Where(x => x.SenderUserId == userId || x.RecipientUserId == userId);
         if (reportId.HasValue) query = query.Where(x => x.FormResponseId == reportId);
@@ -32,7 +34,12 @@ public class CommunicationsController : Controller
         if (!userId.HasValue) return RedirectToAction("Login", "Account");
         if (string.IsNullOrWhiteSpace(message) || !await _service.Query<User>().AnyAsync(x => x.UserId == recipientUserId && x.IsActive))
             return RedirectToAction(nameof(Index), new { reportId });
-        if (reportId.HasValue && !IsAdmin() && !await _service.Query<FormResponse>().AnyAsync(x => x.Id == reportId && x.ReportedBy == userId)) return Forbid();
+        if (reportId.HasValue)
+        {
+            var report = await _service.Query<FormResponse>().FirstOrDefaultAsync(x => x.Id == reportId.Value);
+            if (report == null) return NotFound();
+            if (!IsAdmin() && report.ReportedBy != userId) return Forbid();
+        }
         _service.Add(new ReportMessage { SenderUserId = userId.Value, RecipientUserId = recipientUserId, FormResponseId = reportId, Message = message.Trim() });
         _service.Add(new UserNotification { UserId = recipientUserId, Title = reportId.HasValue ? $"New reply on report #{reportId:0000}" : "New message", Message = message.Trim(), Url = Url.Action(nameof(Index), new { reportId }) });
         await _service.SaveChangesAsync();

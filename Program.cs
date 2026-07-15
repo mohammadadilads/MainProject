@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IClientConfigurationService, ClientConfigurationService>();
+builder.Services.AddSingleton<IClientLogoStorage, ClientLogoStorage>();
 builder.Services.AddScoped<IApplicationService, ApplicationService>();
 builder.Services.AddSession(options =>
 {

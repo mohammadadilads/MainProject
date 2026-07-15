@@ -11,12 +11,15 @@ public class ClientConfigurationService : IClientConfigurationService
     private readonly ApplicationDbContext _context;
     private readonly IConfiguration _configuration;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IClientLogoStorage _clientLogoStorage;
 
-    public ClientConfigurationService(ApplicationDbContext context, IConfiguration configuration, IHttpContextAccessor httpContextAccessor)
+    public ClientConfigurationService(ApplicationDbContext context, IConfiguration configuration, IHttpContextAccessor httpContextAccessor,
+        IClientLogoStorage clientLogoStorage)
     {
         _context = context;
         _configuration = configuration;
         _httpContextAccessor = httpContextAccessor;
+        _clientLogoStorage = clientLogoStorage;
     }
 
     public async Task<ClientConfigurationSnapshot> GetClientConfigurationAsync()
@@ -51,7 +54,8 @@ public class ClientConfigurationService : IClientConfigurationService
                 City = client.City,
                 Country = client.Country,
                 SupportContact = client.SupportContact,
-                SupportEmail = client.SupportEmail
+                SupportEmail = client.SupportEmail,
+                LogoUrl = _clientLogoStorage.GetLogoUrl(client.Id, client.LogoPath)
             };
         }
         catch (SqlException ex) when (ex.Number == 208 || ex.Number == 207)

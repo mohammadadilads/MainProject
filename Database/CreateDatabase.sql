@@ -14,6 +14,7 @@ GO
 CREATE TABLE LocationMachineMasters
 (
     Id INT IDENTITY(1,1) PRIMARY KEY,
+    DeviceDropdownMasterId INT NULL,
     EchoMachine NVARCHAR(100) NOT NULL,
     ClinicalEngNumber VARCHAR(50) NOT NULL,
     Location NVARCHAR(100) NOT NULL,
@@ -31,6 +32,10 @@ CREATE TABLE LocationMachineMasters
     IsActive BIT NOT NULL DEFAULT 1
 );
 GO
+ALTER TABLE LocationMachineMasters
+ADD CONSTRAINT FK_LocationMachineMasters_DropdownMasters_DeviceDropdownMasterId
+FOREIGN KEY (DeviceDropdownMasterId) REFERENCES DropdownMasters(Id);
+GO
 CREATE TABLE ConfigureClients
 (
     Id INT IDENTITY(1,1) PRIMARY KEY,
@@ -44,6 +49,7 @@ CREATE TABLE ConfigureClients
     Country NVARCHAR(100) NULL,
     SupportContact VARCHAR(50) NULL,
     SupportEmail VARCHAR(150) NULL,
+    LogoPath VARCHAR(500) NULL,
     IsActive BIT NOT NULL DEFAULT 1,
     CreatedOn DATETIME NOT NULL DEFAULT GETDATE(),
     UpdatedOn DATETIME NULL
@@ -60,11 +66,13 @@ CREATE TABLE UserAccessRights
     CreatedOn DATETIME NOT NULL DEFAULT GETDATE()
 );
 GO
-INSERT INTO UserAccessRights (Name)
+INSERT INTO UserAccessRights (Name,clientid)
 VALUES
-('Adult'),
-('Pediatric'),
-('KACOLD');
+('Adult', 1),
+('Pediatric', 1),
+('KACOLD', 1),
+('EB', 1),
+('ECG', 1);
 GO
 ALTER TABLE LocationMachineMasters
 ADD CONSTRAINT FK_LocationMachineMasters_UserAccessRights_UserAccessRightId
@@ -127,6 +135,16 @@ VALUES
 ('Priority', 'Low', 1),
 ('Priority', 'Medium', 2),
 ('Priority', 'High', 3);
+GO
+UPDATE LocationMachineMasters
+SET DeviceDropdownMasterId =
+(
+    SELECT TOP (1) Id
+    FROM DropdownMasters
+    WHERE Category = 'Device' AND Name = 'Echo'
+    ORDER BY Id
+)
+WHERE DeviceDropdownMasterId IS NULL;
 GO
 CREATE TABLE Users
 (
@@ -320,6 +338,7 @@ CREATE TABLE FormResponses
     Priority NVARCHAR(20) NOT NULL,
     ResolvedStatus NVARCHAR(50) NOT NULL DEFAULT 'pending',
     ResolvedOn DATETIME NULL,
+    IsDeleted BIT NOT NULL CONSTRAINT DF_FormResponses_IsDeleted DEFAULT 0,
     CONSTRAINT FK_FormResponses_Users_ReportedBy FOREIGN KEY (ReportedBy) REFERENCES Users(UserId) ON DELETE SET NULL
 );
 GO

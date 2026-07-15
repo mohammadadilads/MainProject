@@ -25,13 +25,16 @@ public sealed class ApplicationService : IApplicationService
         if (typeof(T) == typeof(User))
             query = (IQueryable<T>)_context.Users.Include(x => x.AccessRights).ThenInclude(x => x.UserAccessRight);
         else if (typeof(T) == typeof(LocationMachineMaster))
-            query = (IQueryable<T>)_context.LocationMachineMasters.Include(x => x.UserAccessRight);
+            query = (IQueryable<T>)_context.LocationMachineMasters
+                .Include(x => x.UserAccessRight)
+                .Include(x => x.DeviceDropdownMaster);
         else if (typeof(T) == typeof(FormResponse))
-            query = (IQueryable<T>)_context.FormResponses.Include(x => x.ReportedByUser);
+            query = (IQueryable<T>)_context.FormResponses.Where(x => !x.IsDeleted).Include(x => x.ReportedByUser);
         else if (typeof(T) == typeof(AuditLog))
             query = (IQueryable<T>)_context.AuditLogs.Include(x => x.ActorUser);
         else if (typeof(T) == typeof(ReportMessage))
             query = (IQueryable<T>)_context.ReportMessages
+                .Where(x => x.FormResponseId == null || !x.FormResponse!.IsDeleted)
                 .Include(x => x.SenderUser).Include(x => x.RecipientUser).Include(x => x.FormResponse);
 
         int? clientId = CurrentClientId;
@@ -50,6 +53,7 @@ public sealed class ApplicationService : IApplicationService
     {
         T? entity = await _context.Set<T>().FindAsync(keyValues);
         if (entity == null || !CurrentClientId.HasValue) return null;
+        if (entity is FormResponse response && response.IsDeleted) return null;
         if (entity is IClientEntity clientEntity && clientEntity.ClientId != CurrentClientId.Value) return null;
         if (entity is ConfigureClient client && client.Id != CurrentClientId.Value) return null;
         return entity;

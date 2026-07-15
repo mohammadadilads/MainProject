@@ -1,5 +1,6 @@
 using IncidentRegistrationMvc.Business;
 using IncidentRegistrationMvc.Models;
+using IncidentRegistrationMvc.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IncidentRegistrationMvc.Controllers;
@@ -7,8 +8,13 @@ namespace IncidentRegistrationMvc.Controllers;
 public class ConfigureClientsController : Controller
 {
     private readonly IApplicationService _service;
+    private readonly IClientLogoStorage _clientLogoStorage;
 
-    public ConfigureClientsController(IApplicationService service) => _service = service;
+    public ConfigureClientsController(IApplicationService service, IClientLogoStorage clientLogoStorage)
+    {
+        _service = service;
+        _clientLogoStorage = clientLogoStorage;
+    }
 
     public async Task<IActionResult> Index()
     {
@@ -35,12 +41,13 @@ public class ConfigureClientsController : Controller
             await _service.SaveChangesAsync();
         }
 
+        SetLogoViewData(client.Id, client.LogoPath);
         return View(client);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Index(ConfigureClient model)
+    public async Task<IActionResult> Index(ConfigureClient model, IFormFile? logoFile, bool removeLogo)
     {
         IActionResult? authResult = await EnsureAdminAsync();
         if (authResult != null)
@@ -48,8 +55,15 @@ public class ConfigureClientsController : Controller
 
         Normalize(model);
 
+        if (logoFile != null && !_clientLogoStorage.TryValidate(logoFile, out string? logoError))
+            ModelState.AddModelError("LogoFile", logoError!);
+
         if (!ModelState.IsValid)
+        {
+            ConfigureClient? storedClient = await _service.FindAsync<ConfigureClient>(model.Id);
+            SetLogoViewData(model.Id, storedClient?.LogoPath);
             return View(model);
+        }
 
         ConfigureClient? client = await _service.FindAsync<ConfigureClient>(model.Id);
         if (client == null)
@@ -71,11 +85,22 @@ public class ConfigureClientsController : Controller
         client.IsActive = model.IsActive;
         client.UpdatedOn = DateTime.Now;
 
+        if (logoFile != null)
+            client.LogoPath = await _clientLogoStorage.SaveAsync(client.Id, logoFile, HttpContext.RequestAborted);
+        else if (removeLogo)
+        {
+            _clientLogoStorage.Delete(client.Id);
+            client.LogoPath = null;
+        }
+
         await _service.SaveChangesAsync();
 
         TempData["Success"] = "Client configuration saved successfully.";
         return RedirectToAction(nameof(Index));
     }
+
+    private void SetLogoViewData(int clientId, string? logoPath) =>
+        ViewBag.LogoUrl = _clientLogoStorage.GetLogoUrl(clientId, logoPath);
 
     private static void Normalize(ConfigureClient model)
     {

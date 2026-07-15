@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Dashboard";
     bool isAdmin = ViewBag.IsAdmin == true;
+    bool isSuperAdmin = ViewBag.IsSuperAdmin == true;
 }
 <div class="page-heading">
     <div>
@@ -9,12 +10,16 @@
         <h2>@(isAdmin ? "Form Responses Dashboard" : "My Requests")</h2>
     </div>
 </div>
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success" role="alert">@TempData["Success"]</div>
+}
 <div class="data-panel app-table-panel">
     <div class="table-responsive app-table-scroll">
         <table class="table table-hover align-middle app-data-table dashboard-report-table">
             <thead>
                 <tr>
-                    <th>Response Id</th><th>Submitted On</th><th>Reported By</th><th>Email address</th><th>Reporter Name</th><th>Type</th><th>Device</th><th>Location</th><th>Echo Machine</th><th>Clinical Eng. #</th><th>Serial No.</th><th>Property Tag</th><th>Annual Preventive Due Date</th><th>Description</th><th>Image</th><th>Priority</th><th>Resolved</th><th>Resolved On</th>
+                    <th>Response Id</th><th>Submitted On</th><th>Reported By</th><th>Email address</th><th>Reporter Name</th><th>Type</th><th>Device</th><th>Location</th><th>Echo Machine</th><th>Clinical Eng. #</th><th>Serial No.</th><th>Property Tag</th><th>Annual Preventive Due Date</th><th>Description</th><th>Image</th><th>Priority</th><th>Resolved</th><th>Resolved On</th><th>Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -56,7 +61,19 @@
                             @item.ResolvedStatus
                         }
                     </td>
-                    <td><div class="dashboard-actions"><span>@(item.ResolvedOn?.ToString("dd/MM/yyyy HH:mm") ?? "-")</span><a class="btn btn-sm btn-outline-secondary" asp-controller="Communications" asp-action="Index" asp-route-reportId="@item.Id">Messages</a></div></td>
+                    <td>@(item.ResolvedOn?.ToString("dd/MM/yyyy HH:mm") ?? "-")</td>
+                    <td>
+                        <div class="dashboard-actions">
+                            <a class="btn btn-sm btn-outline-secondary" asp-controller="Communications" asp-action="Index" asp-route-reportId="@item.Id">Messages</a>
+                            @if (isSuperAdmin)
+                            {
+                                <form asp-action="HideReport" method="post" class="dashboard-hide-form" onsubmit="return confirm('Hide report #@item.ResponseId from the admin and user panels? The record will be retained in the database.');">
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                </form>
+                            }
+                        </div>
+                    </td>
                 </tr>
             }
             </tbody>

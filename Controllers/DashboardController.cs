@@ -16,6 +16,7 @@ public class DashboardController : Controller
             return RedirectToAction("Login", "Account");
 
         ViewBag.IsAdmin = IsAdmin();
+        ViewBag.IsSuperAdmin = IsSuperAdmin();
         return View(data);
     }
 
@@ -59,7 +60,11 @@ public class DashboardController : Controller
         }
 
         int? userId = HttpContext.Session.GetInt32("UserId");
-        var query = _service.Query<FormResponse>();
+        // Both the dashboard table and the Reports charts use this query.
+        // Keep the soft-delete condition explicit here so hidden reports can
+        // never contribute to either panel or its analytics.
+        var query = _service.Query<FormResponse>()
+            .Where(x => !x.IsDeleted);
         if (!IsAdmin())
             query = query.Where(x => x.ReportedBy == userId);
 
@@ -67,6 +72,7 @@ public class DashboardController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateStatus(int id, string status)
     {
         if (HttpContext.Session.GetString("IsLoggedIn") != "true")
@@ -94,9 +100,41 @@ public class DashboardController : Controller
         return RedirectToAction("Index");
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> HideReport(int id)
+    {
+        if (HttpContext.Session.GetString("IsLoggedIn") != "true")
+            return RedirectToAction("Login", "Account");
+
+        if (!await IsActiveLoggedInUserAsync())
+        {
+            HttpContext.Session.Clear();
+            return RedirectToAction("Login", "Account");
+        }
+
+        if (!IsSuperAdmin())
+            return Forbid();
+
+        var item = await _service.FindAsync<FormResponse>(id);
+        if (item == null)
+            return NotFound();
+
+        item.IsDeleted = true;
+        await _service.SaveChangesAsync();
+
+        TempData["Success"] = $"Report #{item.ResponseId} was removed from the admin and user panels. Its history was retained.";
+        return RedirectToAction(nameof(Index));
+    }
+
     private bool IsAdmin()
     {
         return new[] { "Admin", "SuperAdmin" }.Contains(HttpContext.Session.GetString("UserType"), StringComparer.OrdinalIgnoreCase);
+    }
+
+    private bool IsSuperAdmin()
+    {
+        return string.Equals(HttpContext.Session.GetString("UserType"), "SuperAdmin", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<bool> IsActiveLoggedInUserAsync()

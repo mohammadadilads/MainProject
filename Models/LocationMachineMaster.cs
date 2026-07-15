@@ -7,6 +7,12 @@ public class LocationMachineMaster : IClientEntity
     public int Id { get; set; }
     public int ClientId { get; set; }
 
+    [Required(ErrorMessage = "Device is required.")]
+    [Display(Name = "Device")]
+    public int? DeviceDropdownMasterId { get; set; }
+
+    public DropdownMaster? DeviceDropdownMaster { get; set; }
+
     [Required(ErrorMessage = "Echo Machine is required.")]
     [StringLength(100)]
     [Display(Name = "Echo Machine")]

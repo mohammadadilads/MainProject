@@ -19,6 +19,13 @@
 
                     <div class="row g-3">
                         <div class="col-md-6">
+                            <label asp-for="DeviceDropdownMasterId" class="form-label"></label><span class="required-indicator" aria-hidden="true">*</span>
+                            <select asp-for="DeviceDropdownMasterId" asp-items="ViewBag.DeviceOptions" class="form-select" required>
+                                <option value="">Select Device</option>
+                            </select>
+                            <span asp-validation-for="DeviceDropdownMasterId" class="text-danger"></span>
+                        </div>
+                        <div class="col-md-6">
                             <label asp-for="EchoMachine" class="form-label"></label><span class="required-indicator" aria-hidden="true">*</span>
                             <input asp-for="EchoMachine" class="form-control" required />
                             <span asp-validation-for="EchoMachine" class="text-danger"></span>

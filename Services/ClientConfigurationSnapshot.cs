@@ -21,4 +21,6 @@ public class ClientConfigurationSnapshot
     public string? SupportContact { get; set; }
 
     public string? SupportEmail { get; set; }
+
+    public string? LogoUrl { get; set; }
 }

@@ -65,6 +65,8 @@ public class FormResponse : IClientEntity
 
     public DateTime? ResolvedOn { get; set; }
 
+    public bool IsDeleted { get; set; }
+
     [NotMapped]
     public IFormFile? ImageFile { get; set; }
 }

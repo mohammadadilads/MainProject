@@ -16,6 +16,7 @@ BEGIN
         Country NVARCHAR(100) NULL,
         SupportContact VARCHAR(50) NULL,
         SupportEmail VARCHAR(150) NULL,
+        LogoPath VARCHAR(500) NULL,
         IsActive BIT NOT NULL DEFAULT 1,
         CreatedOn DATETIME NOT NULL DEFAULT GETDATE(),
         UpdatedOn DATETIME NULL
@@ -41,6 +42,8 @@ IF COL_LENGTH('ConfigureClients', 'SupportContact') IS NULL
     ALTER TABLE ConfigureClients ADD SupportContact VARCHAR(50) NULL;
 IF COL_LENGTH('ConfigureClients', 'SupportEmail') IS NULL
     ALTER TABLE ConfigureClients ADD SupportEmail VARCHAR(150) NULL;
+IF COL_LENGTH('ConfigureClients', 'LogoPath') IS NULL
+    ALTER TABLE ConfigureClients ADD LogoPath VARCHAR(500) NULL;
 IF COL_LENGTH('ConfigureClients', 'IsActive') IS NULL
     ALTER TABLE ConfigureClients ADD IsActive BIT NOT NULL CONSTRAINT DF_ConfigureClients_IsActive DEFAULT 1;
 IF COL_LENGTH('ConfigureClients', 'CreatedOn') IS NULL
