@@ -31,7 +31,7 @@ public sealed class ApplicationService : IApplicationService
         else if (typeof(T) == typeof(FormResponse))
             query = (IQueryable<T>)_context.FormResponses.Where(x => !x.IsDeleted).Include(x => x.ReportedByUser);
         else if (typeof(T) == typeof(AuditLog))
-            query = (IQueryable<T>)_context.AuditLogs.Include(x => x.ActorUser);
+            query = (IQueryable<T>)_context.AuditLogs.Where(x => !x.IsDeleted).Include(x => x.ActorUser);
         else if (typeof(T) == typeof(ReportMessage))
             query = (IQueryable<T>)_context.ReportMessages
                 .Where(x => x.FormResponseId == null || !x.FormResponse!.IsDeleted)
@@ -54,6 +54,7 @@ public sealed class ApplicationService : IApplicationService
         T? entity = await _context.Set<T>().FindAsync(keyValues);
         if (entity == null || !CurrentClientId.HasValue) return null;
         if (entity is FormResponse response && response.IsDeleted) return null;
+        if (entity is AuditLog auditLog && auditLog.IsDeleted) return null;
         if (entity is IClientEntity clientEntity && clientEntity.ClientId != CurrentClientId.Value) return null;
         if (entity is ConfigureClient client && client.Id != CurrentClientId.Value) return null;
         return entity;

@@ -36,7 +36,8 @@ public class FormResponse : IClientEntity
     [Display(Name = "Location")]
     public string? Location { get; set; }
 
-    [Display(Name = "Echo Machine")]
+    //[Display(Name = "Echo Machine")]
+    [Display(Name = "Machine Name")]
     public string? EchoMachine { get; set; }
 
     [Display(Name = "Clinical Eng. #")]

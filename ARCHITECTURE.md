@@ -44,3 +44,6 @@ Login is the sole unscoped lookup because it must discover the user's client bef
 the tenant session exists. Usernames and email addresses therefore remain globally
 unique. Apply `Database/2026-07-04_AddClientIsolation.sql` once to upgrade an existing
 database before deploying this application version.
+
+Apply `Database/2026-07-16_AddAuditLogSoftDelete.sql` once when upgrading an
+existing database to the audit-log soft-delete version.

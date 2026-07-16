@@ -12,4 +12,5 @@ public class AuditLog : IClientEntity
     public string EntityId { get; set; } = string.Empty;
     public string? Changes { get; set; }
     public DateTime CreatedOn { get; set; } = DateTime.Now;
+    public bool IsDeleted { get; set; }
 }

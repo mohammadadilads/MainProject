@@ -64,6 +64,53 @@ public class ActivityLogsController : Controller
         return View(await _service.Query<AuditLog>().OrderByDescending(x => x.CreatedOn).Take(500).ToListAsync());
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteAudit(long id)
+    {
+        IActionResult? authResult = await EnsureSuperAdminAsync();
+        if (authResult != null) return authResult;
+
+        AuditLog? log = await _service.Query<AuditLog>().FirstOrDefaultAsync(x => x.Id == id);
+        if (log == null)
+            return NotFound();
+
+        log.IsDeleted = true;
+        await _service.SaveChangesAsync();
+        TempData["Success"] = "The audit activity was deleted. Its database record was retained.";
+        return RedirectToAction(nameof(Audit));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteSelectedAudit(List<long>? selectedIds)
+    {
+        IActionResult? authResult = await EnsureSuperAdminAsync();
+        if (authResult != null) return authResult;
+
+        // Audit() displays at most 500 rows. Keep the POST to that same bound so
+        // a forged request cannot create an oversized SQL IN clause.
+        long[] ids = selectedIds?.Where(x => x > 0).Distinct().Take(500).ToArray() ?? [];
+        if (ids.Length == 0)
+        {
+            TempData["Error"] = "Select at least one audit activity to delete.";
+            return RedirectToAction(nameof(Audit));
+        }
+
+        List<AuditLog> logs = await _service.Query<AuditLog>()
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync();
+
+        foreach (AuditLog log in logs)
+            log.IsDeleted = true;
+
+        if (logs.Count > 0)
+            await _service.SaveChangesAsync();
+
+        TempData["Success"] = $"{logs.Count} audit {(logs.Count == 1 ? "activity was" : "activities were")} deleted.";
+        return RedirectToAction(nameof(Audit));
+    }
+
     private async Task<IActionResult?> EnsureAdminAsync()
     {
         if (HttpContext.Session.GetString("IsLoggedIn") != "true")

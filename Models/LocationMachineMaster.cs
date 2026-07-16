@@ -13,9 +13,10 @@ public class LocationMachineMaster : IClientEntity
 
     public DropdownMaster? DeviceDropdownMaster { get; set; }
 
-    [Required(ErrorMessage = "Echo Machine is required.")]
+    [Required(ErrorMessage = "Machine Name is required.")]
     [StringLength(100)]
-    [Display(Name = "Echo Machine")]
+    //[Display(Name = "Echo Machine")]
+    [Display(Name = "Machine Name")]
     public string EchoMachine { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Clinical Engineering Number is required.")]

@@ -1,6 +1,108 @@
 @model List<IncidentRegistrationMvc.Models.AuditLog>
-@{ ViewData["Title"] = "All Activity"; }
-<div class="page-heading"><div><span class="eyebrow">Super Admin</span><h2>Admin Activity Audit</h2></div></div>
-<div class="data-panel app-table-panel"><div class="table-responsive app-table-scroll"><table class="table table-hover align-middle app-data-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Changes</th></tr></thead><tbody>
-@foreach(var log in Model){<tr><td>@log.CreatedOn.ToString("dd/MM/yyyy HH:mm:ss")</td><td>@log.ActorName</td><td>@log.Action</td><td>@log.EntityType #@log.EntityId</td><td title="@log.Changes">@log.Changes</td></tr>}
-</tbody></table></div></div>
+@{
+    ViewData["Title"] = "All Activity";
+}
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Super Admin</span>
+        <h2>Admin Activity Audit</h2>
+    </div>
+    <button type="submit" class="btn btn-danger" id="deleteSelectedAudit" form="bulkDeleteAuditForm" disabled>
+        Delete Selected
+    </button>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success" role="alert">@TempData["Success"]</div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger" role="alert">@TempData["Error"]</div>
+}
+
+<form id="bulkDeleteAuditForm" asp-action="DeleteSelectedAudit" method="post"></form>
+
+<div class="data-panel app-table-panel">
+    <div class="table-responsive app-table-scroll">
+        <table class="table table-hover align-middle app-data-table">
+            <thead>
+                <tr>
+                    <th>
+                        <input type="checkbox" class="form-check-input" id="selectAllAudit" aria-label="Select all audit activities" />
+                    </th>
+                    <th>When</th>
+                    <th>Who</th>
+                    <th>Action</th>
+                    <th>Record</th>
+                    <th>Changes</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">No audit activity found.</td></tr>
+                }
+                else
+                {
+                    @foreach (var log in Model)
+                    {
+                        <tr>
+                            <td>
+                                <input type="checkbox"
+                                       class="form-check-input audit-row-select"
+                                       name="selectedIds"
+                                       value="@log.Id"
+                                       form="bulkDeleteAuditForm"
+                                       aria-label="Select audit activity @log.Id" />
+                            </td>
+                            <td>@log.CreatedOn.ToString("dd/MM/yyyy HH:mm:ss")</td>
+                            <td>@log.ActorName</td>
+                            <td>@log.Action</td>
+                            <td>@log.EntityType #@log.EntityId</td>
+                            <td title="@log.Changes">@log.Changes</td>
+                            <td class="text-end">
+                                <form asp-action="DeleteAudit" method="post" class="d-inline" onsubmit="return confirm('Delete this audit activity? The record will be retained in the database.');">
+                                    <input type="hidden" name="id" value="@log.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(() => {
+    const selectAll = document.getElementById('selectAllAudit');
+    const rowCheckboxes = [...document.querySelectorAll('.audit-row-select')];
+    const deleteButton = document.getElementById('deleteSelectedAudit');
+    const bulkForm = document.getElementById('bulkDeleteAuditForm');
+
+    const refreshSelection = () => {
+        const selectedCount = rowCheckboxes.filter(checkbox => checkbox.checked).length;
+        selectAll.checked = rowCheckboxes.length > 0 && selectedCount === rowCheckboxes.length;
+        selectAll.indeterminate = selectedCount > 0 && selectedCount < rowCheckboxes.length;
+        deleteButton.disabled = selectedCount === 0;
+        deleteButton.textContent = selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Delete Selected';
+    };
+
+    selectAll.addEventListener('change', () => {
+        rowCheckboxes.forEach(checkbox => checkbox.checked = selectAll.checked);
+        refreshSelection();
+    });
+    rowCheckboxes.forEach(checkbox => checkbox.addEventListener('change', refreshSelection));
+    bulkForm.addEventListener('submit', event => {
+        const selectedCount = rowCheckboxes.filter(checkbox => checkbox.checked).length;
+        if (selectedCount === 0 || !confirm(`Do you want to Delete ${selectedCount} selected audit ${selectedCount === 1 ? 'record' : 'records'}?`))
+            event.preventDefault();
+    });
+})();
+</script>
+}

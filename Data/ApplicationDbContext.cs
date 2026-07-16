@@ -68,6 +68,7 @@ public class ApplicationDbContext : DbContext
             entity.Property(x => x.Action).HasMaxLength(20).IsRequired();
             entity.Property(x => x.EntityType).HasMaxLength(50).IsRequired();
             entity.Property(x => x.EntityId).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.IsDeleted).HasDefaultValue(false);
             entity.HasOne(x => x.ActorUser).WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.SetNull);
         });
         modelBuilder.Entity<ReportMessage>(entity =>
