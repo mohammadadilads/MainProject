@@ -143,11 +143,6 @@ public class AccountController : Controller
         return storedHash.StartsWith("AQAAAA", StringComparison.Ordinal);
     }
 
-    private static bool IsAdmin(string userType)
-    {
-        return string.Equals(userType, "Admin", StringComparison.OrdinalIgnoreCase);
-    }
-
     private static bool IsSha256HashMatch(string storedHash, string password)
     {
         if (storedHash.Length != 64 || !storedHash.All(Uri.IsHexDigit))

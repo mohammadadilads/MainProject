@@ -4,6 +4,11 @@ namespace IncidentRegistrationMvc.Models;
 
 public class LocationMachineMaster : IClientEntity
 {
+    public static readonly string[] AllowedAgeClassifications = ["New Machine", "Old Machine"];
+    public static readonly string[] AllowedLifecycleStatuses =
+        ["Active", "Under Maintenance", "End of Life (EOL)", "Beyond Repair", "Permanently Out of Service"];
+    public static readonly string[] EndOfLifeStatuses =
+        ["End of Life (EOL)", "Beyond Repair", "Permanently Out of Service"];
     public int Id { get; set; }
     public int ClientId { get; set; }
 
@@ -76,5 +81,22 @@ public class LocationMachineMaster : IClientEntity
     [Display(Name = "Annual Preventive Due Date")]
     public DateTime? AnnualPreventiveDueDate { get; set; }
 
+    [Display(Name = "Warranty Expiration Date")]
+    [DataType(DataType.Date)]
+    public DateTime? WarrantyExpirationDate { get; set; }
+
+    [Required]
+    [Display(Name = "Machine Age")]
+    public string AgeClassification { get; set; } = "New Machine";
+
+    [Required]
+    [Display(Name = "Lifecycle Status")]
+    public string LifecycleStatus { get; set; } = "Active";
+
+    [Display(Name = "Status reason")]
+    [StringLength(500)]
+    public string? LifecycleStatusReason { get; set; }
+
     public bool IsActive { get; set; } = true;
+    public ICollection<MachineStatusHistory> StatusHistory { get; set; } = [];
 }

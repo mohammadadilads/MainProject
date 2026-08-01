@@ -40,7 +40,7 @@
                     <tr>
                         <td>@user.Username</td>
                         <td>@user.Email</td>
-                        <td>@user.UserType</td>
+                        <td>@IncidentRegistrationMvc.Models.SystemRoles.DisplayName(user.UserType)</td>
                         <td>
                             @{
                                 var accessRights = user.AccessRights

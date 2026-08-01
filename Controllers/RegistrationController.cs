@@ -4,6 +4,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using System.Text.Json;
+using IncidentRegistrationMvc.Services;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace IncidentRegistrationMvc.Controllers;
 
@@ -11,11 +13,17 @@ public class RegistrationController : Controller
 {
     private readonly IApplicationService _service;
     private readonly IWebHostEnvironment _environment;
+    private readonly IAccessRightScopeService _accessScope;
+    private readonly INotificationSender _notifications;
+    private readonly IDataProtector _reportLinkProtector;
 
-    public RegistrationController(IApplicationService service, IWebHostEnvironment environment)
+    public RegistrationController(IApplicationService service, IWebHostEnvironment environment, IAccessRightScopeService accessScope, INotificationSender notifications, IDataProtectionProvider dataProtectionProvider)
     {
         _service = service;
         _environment = environment;
+        _accessScope = accessScope;
+        _notifications = notifications;
+        _reportLinkProtector = dataProtectionProvider.CreateProtector("IncidentRegistrationMvc.PublicReportLink.v1");
     }
 
     [HttpGet]
@@ -102,23 +110,32 @@ public class RegistrationController : Controller
 
         model.ReportedBy = HttpContext.Session.GetInt32("UserId");
         model.CreatedOn = DateTime.Now;
-        model.ResolvedStatus = "pending";
+        model.ResolvedStatus = "New";
         model.ResolvedOn = null;
         _service.Add(model);
         await _service.SaveChangesAsync();
 
-        List<int> adminIds = await _service.Query<User>().Where(x => x.IsActive && (x.UserType == "Admin" || x.UserType == "SuperAdmin")).Select(x => x.UserId).ToListAsync();
-        foreach (int adminId in adminIds)
+        int? reportAccessRightId = selectedMachine?.UserAccessRightId;
+        List<User> admins = await _service.Query<User>()
+            .Where(x => x.IsActive &&
+                (x.UserType == SystemRoles.SystemOwner || x.UserType == SystemRoles.SuperAdmin ||
+                 (x.UserType == SystemRoles.Admin && reportAccessRightId.HasValue &&
+                  x.AccessRights.Any(right => right.UserAccessRightId == reportAccessRightId.Value))))
+            .ToListAsync();
+        foreach (User admin in admins)
         {
             _service.Add(new UserNotification
             {
-                UserId = adminId,
+                UserId = admin.UserId,
                 Title = $"New report #{model.ResponseId}",
                 Message = $"{model.ReporterName} reported {model.EchoMachine ?? model.Device} ({model.Priority} priority).",
                 Url = Url.Action("Index", "Dashboard", null, Request.Scheme)
             });
         }
         await _service.SaveChangesAsync();
+        string token = _reportLinkProtector.Protect($"{model.Id}:{model.ClientId}");
+        string reportUrl = Url.Action("PublicReport", "Dashboard", new { token }, Request.Scheme, Request.Host.ToString())!;
+        await _notifications.SendNewReportAsync(model, admins.Select(x => x.Email), reportUrl);
 
         TempData["Success"] = "Your report has been submitted successfully.";
         return RedirectToAction("Create");
@@ -155,18 +172,18 @@ public class RegistrationController : Controller
             IQueryable<LocationMachineMaster> query = _service.Query<LocationMachineMaster>()
                 .Where(x => x.IsActive);
 
-            if (!IsAdmin())
-            {
-                List<int> userAccessRightIds = await GetLoggedInUserAccessRightIdsAsync();
-                query = query.Where(x => x.UserAccessRightId.HasValue && userAccessRightIds.Contains(x.UserAccessRightId.Value));
-            }
+            if (!_accessScope.IsSuperAdmin)
+                query = await _accessScope.ScopeMachinesAsync(query);
 
             machines = await query
                     .OrderBy(x => x.Location)
                     .ThenBy(x => x.EchoMachine)
                     .ToListAsync();
 
-            responses = await _service.Query<FormResponse>()
+            IQueryable<FormResponse> responseQuery = _service.Query<FormResponse>();
+            if (!_accessScope.IsSuperAdmin)
+                responseQuery = await _accessScope.ScopeResponsesAsync(responseQuery);
+            responses = await responseQuery
                 .OrderByDescending(x => x.CreatedOn)
                 .ThenByDescending(x => x.Id)
                 .ToListAsync();
@@ -243,11 +260,8 @@ public class RegistrationController : Controller
             IQueryable<LocationMachineMaster> query = _service.Query<LocationMachineMaster>()
                 .Where(x => x.IsActive);
 
-            if (!IsAdmin())
-            {
-                List<int> userAccessRightIds = await GetLoggedInUserAccessRightIdsAsync();
-                query = query.Where(x => x.UserAccessRightId.HasValue && userAccessRightIds.Contains(x.UserAccessRightId.Value));
-            }
+            if (!_accessScope.IsSuperAdmin)
+                query = await _accessScope.ScopeMachinesAsync(query);
 
             return await query
                 .FirstOrDefaultAsync(x => x.Location == model.Location &&
@@ -326,7 +340,7 @@ public class RegistrationController : Controller
 
     private bool IsAdmin()
     {
-        return new[] { "Admin", "SuperAdmin" }.Contains(HttpContext.Session.GetString("UserType"), StringComparer.OrdinalIgnoreCase);
+        return SystemRoles.IsAdministrator(HttpContext.Session.GetString("UserType"));
     }
 
     private async Task<bool> IsActiveLoggedInUserAsync()

@@ -21,6 +21,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ReportMessage> ReportMessages => Set<ReportMessage>();
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<ApprovedEmailDomain> ApprovedEmailDomains => Set<ApprovedEmailDomain>();
+    public DbSet<MachineStatusHistory> MachineStatusHistories => Set<MachineStatusHistory>();
+    public DbSet<EmailDeliveryLog> EmailDeliveryLogs => Set<EmailDeliveryLog>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -116,6 +119,10 @@ public class ApplicationDbContext : DbContext
             entity.Property(x => x.UserAccessRightId).IsRequired(false);
             entity.Property(x => x.AnnualPreventiveDueDate).HasColumnType("date").IsRequired(false);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.AgeClassification).HasMaxLength(20).HasDefaultValue("New Machine").IsRequired();
+            entity.Property(x => x.LifecycleStatus).HasMaxLength(50).HasDefaultValue("Active").IsRequired();
+            entity.Property(x => x.LifecycleStatusReason).HasMaxLength(500);
+            entity.Property(x => x.WarrantyExpirationDate).HasColumnType("date");
             entity.HasOne(x => x.DeviceDropdownMaster)
                 .WithMany()
                 .HasForeignKey(x => x.DeviceDropdownMasterId)
@@ -124,6 +131,42 @@ public class ApplicationDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(x => x.UserAccessRightId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ApprovedEmailDomain>(entity =>
+        {
+            entity.HasIndex(x => new { x.ClientId, x.Domain }).IsUnique();
+            entity.Property(x => x.Domain).HasMaxLength(150).IsUnicode(false).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETDATE()");
+        });
+
+        modelBuilder.Entity<MachineStatusHistory>(entity =>
+        {
+            entity.Property(x => x.OldStatus).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.NewStatus).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.ChangedOn).HasDefaultValueSql("GETDATE()");
+            entity.HasOne(x => x.LocationMachineMaster).WithMany(x => x.StatusHistory)
+                .HasForeignKey(x => x.LocationMachineMasterId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.ChangedByUser).WithMany()
+                .HasForeignKey(x => x.ChangedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<EmailDeliveryLog>(entity =>
+        {
+            entity.Property(x => x.NotificationType).HasMaxLength(100).IsUnicode(false).IsRequired();
+            entity.Property(x => x.FromAddress).HasMaxLength(320).IsUnicode(false).IsRequired();
+            entity.Property(x => x.ToAddress).HasMaxLength(320).IsUnicode(false).IsRequired();
+            entity.Property(x => x.Subject).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.Body).HasColumnType("nvarchar(max)").IsRequired();
+            entity.Property(x => x.DeliveryStatus).HasMaxLength(30).IsUnicode(false).IsRequired();
+            entity.Property(x => x.ErrorMessage).HasMaxLength(2000);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETDATE()");
+            entity.HasOne(x => x.FormResponse).WithMany().HasForeignKey(x => x.FormResponseId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.LocationMachineMaster).WithMany().HasForeignKey(x => x.LocationMachineMasterId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(x => new { x.ClientId, x.CreatedOn });
+            entity.HasIndex(x => x.DeliveryStatus);
         });
 
         modelBuilder.Entity<ConfigureClient>(entity =>
@@ -206,6 +249,10 @@ public class ApplicationDbContext : DbContext
             // remain globally unique and unambiguously identify the user's tenant.
             entity.HasIndex(x => x.Username).IsUnique();
             entity.HasIndex(x => x.Email).IsUnique();
+            entity.HasIndex(x => x.ClientId)
+                .IsUnique()
+                .HasFilter("[UserType] = 'SystemOwner'")
+                .HasDatabaseName("UX_Users_OneSystemOwnerPerClient");
             entity.Property(x => x.Username).HasMaxLength(50).IsUnicode(false).IsRequired();
             entity.Property(x => x.Email).HasMaxLength(100).IsUnicode(false).IsRequired();
             entity.Property(x => x.PasswordHash).HasMaxLength(255).IsUnicode(false).IsRequired();
@@ -230,7 +277,7 @@ public class ApplicationDbContext : DbContext
             entity.Property(x => x.AnnualPreventiveDueDate).HasColumnType("date");
             entity.Property(x => x.ImagePath).HasMaxLength(500);
             entity.Property(x => x.Priority).HasMaxLength(20).IsRequired();
-            entity.Property(x => x.ResolvedStatus).HasMaxLength(50).HasDefaultValue("pending");
+            entity.Property(x => x.ResolvedStatus).HasMaxLength(50).HasDefaultValue("New");
             entity.Property(x => x.IsDeleted).HasDefaultValue(false);
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETDATE()");
             entity.HasOne(x => x.ReportedByUser)

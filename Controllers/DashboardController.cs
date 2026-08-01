@@ -1,5 +1,7 @@
 using IncidentRegistrationMvc.Business;
 using IncidentRegistrationMvc.Models;
+using IncidentRegistrationMvc.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IncidentRegistrationMvc.Controllers;
@@ -7,7 +9,39 @@ namespace IncidentRegistrationMvc.Controllers;
 public class DashboardController : Controller
 {
     private readonly IApplicationService _service;
-    public DashboardController(IApplicationService service) => _service = service;
+    private readonly IAccessRightScopeService _accessScope;
+    private readonly INotificationSender _notifications;
+    private readonly IDataProtector _reportLinkProtector;
+    public DashboardController(IApplicationService service, IAccessRightScopeService accessScope, INotificationSender notifications, IDataProtectionProvider dataProtectionProvider)
+    {
+        _service = service;
+        _accessScope = accessScope;
+        _notifications = notifications;
+        _reportLinkProtector = dataProtectionProvider.CreateProtector("IncidentRegistrationMvc.PublicReportLink.v1");
+    }
+
+    [HttpGet]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
+    public async Task<IActionResult> PublicReport(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return NotFound();
+
+        try
+        {
+            string[] values = _reportLinkProtector.Unprotect(token).Split(':');
+            if (values.Length != 2 || !int.TryParse(values[0], out int reportId) ||
+                !int.TryParse(values[1], out int clientId))
+                return NotFound();
+
+            FormResponse? report = await _service.FindReportForPublicLinkAsync<FormResponse>(reportId, clientId);
+            return report == null ? NotFound() : View(report);
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return NotFound();
+        }
+    }
 
     public async Task<IActionResult> Index()
     {
@@ -17,7 +51,21 @@ public class DashboardController : Controller
 
         ViewBag.IsAdmin = IsAdmin();
         ViewBag.IsSuperAdmin = IsSuperAdmin();
-        return View(data);
+        IQueryable<LocationMachineMaster> machineQuery = _service.Query<LocationMachineMaster>();
+        if (!IsSuperAdmin()) machineQuery = await _accessScope.ScopeMachinesAsync(machineQuery);
+        List<LocationMachineMaster> machines = IsAdmin() ? await machineQuery.ToListAsync() : [];
+        return View(new DashboardViewModel
+        {
+            Reports = data,
+            TotalMachines = machines.Count,
+            NewMachines = machines.Count(x => x.AgeClassification == "New Machine"),
+            OldMachines = machines.Count(x => x.AgeClassification == "Old Machine"),
+            ActiveMachines = machines.Count(x => x.LifecycleStatus == "Active"),
+            UnderMaintenanceMachines = machines.Count(x => x.LifecycleStatus == "Under Maintenance"),
+            EndOfLifeMachines = machines.Count(x => LocationMachineMaster.EndOfLifeStatuses.Contains(x.LifecycleStatus)),
+            OpenReports = data.Count(x => !IsCompletedStatus(x.ResolvedStatus)),
+            CompletedReports = data.Count(x => IsCompletedStatus(x.ResolvedStatus))
+        });
     }
 
     public async Task<IActionResult> Reports()
@@ -65,7 +113,9 @@ public class DashboardController : Controller
         // never contribute to either panel or its analytics.
         var query = _service.Query<FormResponse>()
             .Where(x => !x.IsDeleted);
-        if (!IsAdmin())
+        if (IsAdmin() && !IsSuperAdmin())
+            query = await _accessScope.ScopeResponsesAsync(query);
+        else if (!IsAdmin())
             query = query.Where(x => x.ReportedBy == userId);
 
         return await query.OrderByDescending(x => x.Id).ToListAsync();
@@ -87,15 +137,41 @@ public class DashboardController : Controller
         if (!IsAdmin())
             return RedirectToAction("Create", "Registration");
 
-        var item = await _service.FindAsync<FormResponse>(id);
+        string[] allowedStatuses = ["New", "In Progress", "Completed", "Closed"];
+        if (!allowedStatuses.Contains(status, StringComparer.OrdinalIgnoreCase))
+            return BadRequest("Invalid report status.");
+
+        IQueryable<FormResponse> query = _service.Query<FormResponse>()
+            .Where(x => x.Id == id && !x.IsDeleted);
+        if (!IsSuperAdmin())
+            query = await _accessScope.ScopeResponsesAsync(query);
+
+        var item = await query.FirstOrDefaultAsync();
         if (item != null)
         {
             string oldStatus = item.ResolvedStatus;
             item.ResolvedStatus = status;
-            item.ResolvedOn = string.Equals(status, "Resolved", StringComparison.OrdinalIgnoreCase)
+            item.ResolvedOn = IsCompletedStatus(status)
                 ? DateTime.Now
                 : null;
+            if (item.ReportedBy.HasValue)
+            {
+                _service.Add(new UserNotification
+                {
+                    UserId = item.ReportedBy.Value,
+                    Title = $"Report #{item.ResponseId} updated",
+                    Message = $"Status changed from {oldStatus} to {status}.",
+                    Url = Url.Action(nameof(Index), "Dashboard") + $"#report-{item.Id}"
+                });
+            }
             await _service.SaveChangesAsync();
+            List<string> recipients = await _service.Query<User>()
+                .Where(x => x.IsActive && (x.UserId == item.ReportedBy ||
+                    x.UserType == SystemRoles.SuperAdmin || x.UserType == SystemRoles.SystemOwner))
+                .Select(x => x.Email).ToListAsync();
+            string token = _reportLinkProtector.Protect($"{item.Id}:{item.ClientId}");
+            string reportUrl = Url.Action(nameof(PublicReport), "Dashboard", new { token }, Request.Scheme, Request.Host.ToString())!;
+            await _notifications.SendReportStatusChangedAsync(item, oldStatus, recipients, reportUrl);
         }
         return RedirectToAction("Index");
     }
@@ -129,12 +205,17 @@ public class DashboardController : Controller
 
     private bool IsAdmin()
     {
-        return new[] { "Admin", "SuperAdmin" }.Contains(HttpContext.Session.GetString("UserType"), StringComparer.OrdinalIgnoreCase);
+        return SystemRoles.IsAdministrator(HttpContext.Session.GetString("UserType"));
     }
+
+    private static bool IsCompletedStatus(string status) =>
+        status.Equals("Completed", StringComparison.OrdinalIgnoreCase) ||
+        status.Equals("Closed", StringComparison.OrdinalIgnoreCase) ||
+        status.Equals("Resolved", StringComparison.OrdinalIgnoreCase);
 
     private bool IsSuperAdmin()
     {
-        return string.Equals(HttpContext.Session.GetString("UserType"), "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+        return SystemRoles.IsSuperAdminOrOwner(HttpContext.Session.GetString("UserType"));
     }
 
     private async Task<bool> IsActiveLoggedInUserAsync()

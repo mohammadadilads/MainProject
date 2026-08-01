@@ -3,22 +3,34 @@ using IncidentRegistrationMvc.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using IncidentRegistrationMvc.Services;
 
 namespace IncidentRegistrationMvc.Controllers;
 
 public class LocationMachineMastersController : Controller
 {
     private readonly IApplicationService _service;
+    private readonly IAccessRightScopeService _accessScope;
 
-    public LocationMachineMastersController(IApplicationService service) => _service = service;
+    public LocationMachineMastersController(IApplicationService service, IAccessRightScopeService accessScope)
+    {
+        _service = service;
+        _accessScope = accessScope;
+    }
 
-    public async Task<IActionResult> Index()
+    [HttpGet("/LocationMachineMasters", Name = "MachineMasterIndex")]
+    public async Task<IActionResult> Index(string? lifecycleStatus)
     {
         IActionResult? authResult = await EnsureAdminAsync();
         if (authResult != null)
             return authResult;
 
-        List<LocationMachineMaster> machines = await _service.Query<LocationMachineMaster>()
+        IQueryable<LocationMachineMaster> query = await _accessScope.ScopeMachinesAsync(_service.Query<LocationMachineMaster>());
+        if (!string.IsNullOrWhiteSpace(lifecycleStatus))
+            query = query.Where(x => x.LifecycleStatus == lifecycleStatus);
+        ViewBag.LifecycleStatus = lifecycleStatus;
+        ViewBag.LifecycleStatuses = LocationMachineMaster.AllowedLifecycleStatuses;
+        List<LocationMachineMaster> machines = await query
             .OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Location)
             .ThenBy(x => x.EchoMachine)
@@ -48,6 +60,7 @@ public class LocationMachineMastersController : Controller
             return authResult;
 
         Normalize(model);
+        ValidateClassification(model);
         await ValidateTypeAsync(model.UserAccessRightId);
         await ValidateDeviceAsync(model.DeviceDropdownMasterId);
 
@@ -72,7 +85,8 @@ public class LocationMachineMastersController : Controller
         if (authResult != null)
             return authResult;
 
-        LocationMachineMaster? machine = await _service.FindAsync<LocationMachineMaster>(id);
+        IQueryable<LocationMachineMaster> query = await _accessScope.ScopeMachinesAsync(_service.Query<LocationMachineMaster>());
+        LocationMachineMaster? machine = await query.FirstOrDefaultAsync(x => x.Id == id);
         if (machine == null)
             return NotFound();
 
@@ -90,6 +104,7 @@ public class LocationMachineMastersController : Controller
             return authResult;
 
         Normalize(model);
+        ValidateClassification(model);
         await ValidateTypeAsync(model.UserAccessRightId);
         await ValidateDeviceAsync(model.DeviceDropdownMasterId);
 
@@ -100,10 +115,12 @@ public class LocationMachineMastersController : Controller
             return View(model);
         }
 
-        LocationMachineMaster? machine = await _service.FindAsync<LocationMachineMaster>(model.Id);
+        IQueryable<LocationMachineMaster> query = await _accessScope.ScopeMachinesAsync(_service.Query<LocationMachineMaster>());
+        LocationMachineMaster? machine = await query.FirstOrDefaultAsync(x => x.Id == model.Id);
         if (machine == null)
             return NotFound();
 
+        string oldLifecycleStatus = machine.LifecycleStatus;
         machine.EchoMachine = model.EchoMachine;
         machine.DeviceDropdownMasterId = model.DeviceDropdownMasterId;
         machine.ClinicalEngNumber = model.ClinicalEngNumber;
@@ -119,7 +136,23 @@ public class LocationMachineMastersController : Controller
         machine.AnnualDueDate = model.AnnualDueDate;
         machine.UserAccessRightId = model.UserAccessRightId;
         machine.AnnualPreventiveDueDate = model.AnnualPreventiveDueDate;
-        machine.IsActive = model.IsActive;
+        machine.WarrantyExpirationDate = model.WarrantyExpirationDate;
+        machine.AgeClassification = model.AgeClassification;
+        machine.LifecycleStatus = model.LifecycleStatus;
+        machine.LifecycleStatusReason = model.LifecycleStatusReason;
+        machine.IsActive = !LocationMachineMaster.EndOfLifeStatuses.Contains(model.LifecycleStatus);
+
+        if (!string.Equals(oldLifecycleStatus, model.LifecycleStatus, StringComparison.OrdinalIgnoreCase))
+        {
+            _service.Add(new MachineStatusHistory
+            {
+                LocationMachineMasterId = machine.Id,
+                OldStatus = oldLifecycleStatus,
+                NewStatus = model.LifecycleStatus,
+                Reason = model.LifecycleStatusReason,
+                ChangedByUserId = HttpContext.Session.GetInt32("UserId")
+            });
+        }
 
         await _service.SaveChangesAsync();
 
@@ -135,7 +168,8 @@ public class LocationMachineMastersController : Controller
         if (authResult != null)
             return authResult;
 
-        LocationMachineMaster? machine = await _service.FindAsync<LocationMachineMaster>(id);
+        IQueryable<LocationMachineMaster> query = await _accessScope.ScopeMachinesAsync(_service.Query<LocationMachineMaster>());
+        LocationMachineMaster? machine = await query.FirstOrDefaultAsync(x => x.Id == id);
         if (machine == null)
             return NotFound();
 
@@ -160,12 +194,29 @@ public class LocationMachineMastersController : Controller
         model.FinalActionRecommendation = string.IsNullOrWhiteSpace(model.FinalActionRecommendation) ? null : model.FinalActionRecommendation.Trim();
         model.WeeklyFilterCleaningDone = string.IsNullOrWhiteSpace(model.WeeklyFilterCleaningDone) ? null : model.WeeklyFilterCleaningDone.Trim();
         model.AnnualDueDate = string.IsNullOrWhiteSpace(model.AnnualDueDate) ? null : model.AnnualDueDate.Trim();
+        model.LifecycleStatusReason = string.IsNullOrWhiteSpace(model.LifecycleStatusReason) ? null : model.LifecycleStatusReason.Trim();
+    }
+
+    private void ValidateClassification(LocationMachineMaster model)
+    {
+        if (!LocationMachineMaster.AllowedAgeClassifications.Contains(model.AgeClassification))
+            ModelState.AddModelError(nameof(model.AgeClassification), "Select a valid machine age.");
+        if (!LocationMachineMaster.AllowedLifecycleStatuses.Contains(model.LifecycleStatus))
+            ModelState.AddModelError(nameof(model.LifecycleStatus), "Select a valid lifecycle status.");
+        if (LocationMachineMaster.EndOfLifeStatuses.Contains(model.LifecycleStatus) &&
+            string.IsNullOrWhiteSpace(model.LifecycleStatusReason))
+            ModelState.AddModelError(nameof(model.LifecycleStatusReason), "A reason is required for permanently unusable machines.");
     }
 
     private async Task LoadTypeOptionsAsync(int? selectedId = null)
     {
-        ViewBag.TypeOptions = await _service.Query<UserAccessRight>()
-            .Where(x => x.IsActive)
+        IQueryable<UserAccessRight> query = _service.Query<UserAccessRight>().Where(x => x.IsActive);
+        if (!_accessScope.IsSuperAdmin)
+        {
+            List<int> accessRightIds = await _accessScope.GetAssignedIdsAsync();
+            query = query.Where(x => accessRightIds.Contains(x.Id));
+        }
+        ViewBag.TypeOptions = await query
             .OrderBy(x => x.Name)
             .Select(x => new SelectListItem
             {
@@ -224,6 +275,12 @@ public class LocationMachineMastersController : Controller
         bool validType = await _service.Query<UserAccessRight>()
             .AnyAsync(x => x.Id == userAccessRightId.Value && x.IsActive);
 
+        if (validType && !_accessScope.IsSuperAdmin)
+        {
+            List<int> accessRightIds = await _accessScope.GetAssignedIdsAsync();
+            validType = accessRightIds.Contains(userAccessRightId.Value);
+        }
+
         if (!validType)
             ModelState.AddModelError(nameof(LocationMachineMaster.UserAccessRightId), "Please select a valid active type.");
     }
@@ -241,7 +298,7 @@ public class LocationMachineMastersController : Controller
             return RedirectToAction("Login", "Account");
         }
 
-        if (!new[] { "Admin", "SuperAdmin" }.Contains(HttpContext.Session.GetString("UserType"), StringComparer.OrdinalIgnoreCase))
+        if (!SystemRoles.IsAdministrator(HttpContext.Session.GetString("UserType")))
             return RedirectToAction("Create", "Registration");
 
         return null;

@@ -1,0 +1,16 @@
+@model List<IncidentRegistrationMvc.Models.ApprovedEmailDomain>
+@{ ViewData["Title"] = "Approved Email Domains"; }
+<div class="page-heading"><div><span class="eyebrow">Security</span><h2>Approved Work Email Domains</h2></div></div>
+@if (TempData["Success"] != null) { <div class="alert alert-success">@TempData["Success"]</div> }
+@if (TempData["Error"] != null) { <div class="alert alert-danger">@TempData["Error"]</div> }
+<div class="card mb-4"><div class="card-body">
+    <form asp-action="Add" method="post" class="row g-2">
+        <div class="col-md-8"><label class="form-label" for="domain">Domain</label><div class="input-group"><span class="input-group-text">@@</span><input id="domain" name="domain" class="form-control" placeholder="kfshrc.edu.sa" required /></div></div>
+        <div class="col-md-4 d-flex align-items-end"><button class="btn btn-purple">Add domain</button></div>
+    </form>
+</div></div>
+<div class="data-panel"><table class="table align-middle"><thead><tr><th>Domain</th><th>Status</th><th>Added</th><th></th></tr></thead><tbody>
+@foreach (var item in Model) {
+<tr><td>@@@item.Domain</td><td><span class="badge @(item.IsActive ? "bg-success" : "bg-secondary")">@(item.IsActive ? "Approved" : "Disabled")</span></td><td>@item.CreatedOn.ToString("dd/MM/yyyy")</td><td class="text-end"><form asp-action="Toggle" method="post"><input type="hidden" name="id" value="@item.Id"/><button class="btn btn-sm btn-outline-secondary">@(item.IsActive ? "Disable" : "Enable")</button></form></td></tr>
+}
+</tbody></table></div>

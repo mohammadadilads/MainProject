@@ -2,14 +2,20 @@ using IncidentRegistrationMvc.Business;
 using IncidentRegistrationMvc.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using IncidentRegistrationMvc.Services;
 
 namespace IncidentRegistrationMvc.Controllers;
 
 public class ActivityLogsController : Controller
 {
     private readonly IApplicationService _service;
+    private readonly IAccessRightScopeService _accessScope;
 
-    public ActivityLogsController(IApplicationService service) => _service = service;
+    public ActivityLogsController(IApplicationService service, IAccessRightScopeService accessScope)
+    {
+        _service = service;
+        _accessScope = accessScope;
+    }
 
     public async Task<IActionResult> Users()
     {
@@ -20,7 +26,10 @@ public class ActivityLogsController : Controller
         List<UserActivityLog> logs;
         try
         {
+            IQueryable<User> visibleUsers = await _accessScope.ScopeUsersAsync(_service.Query<User>());
+            IQueryable<int> visibleUserIds = visibleUsers.Select(x => x.UserId);
             logs = await _service.Query<UserActivityLog>()
+                .Where(x => visibleUserIds.Contains(x.UserId))
                 .OrderByDescending(x => x.ActivityOn)
                 .Take(300)
                 .ToListAsync();
@@ -43,7 +52,13 @@ public class ActivityLogsController : Controller
         List<UserAccessRightMappingLog> logs;
         try
         {
-            logs = await _service.Query<UserAccessRightMappingLog>()
+            IQueryable<UserAccessRightMappingLog> query = _service.Query<UserAccessRightMappingLog>();
+            if (!_accessScope.IsSuperAdmin)
+            {
+                List<int> accessRightIds = await _accessScope.GetAssignedIdsAsync();
+                query = query.Where(x => accessRightIds.Contains(x.UserAccessRightId));
+            }
+            logs = await query
                 .OrderByDescending(x => x.ActivityOn)
                 .Take(300)
                 .ToListAsync();
@@ -124,7 +139,7 @@ public class ActivityLogsController : Controller
             return RedirectToAction("Login", "Account");
         }
 
-        if (!new[] { "Admin", "SuperAdmin" }.Contains(HttpContext.Session.GetString("UserType"), StringComparer.OrdinalIgnoreCase))
+        if (!SystemRoles.IsAdministrator(HttpContext.Session.GetString("UserType")))
             return RedirectToAction("Create", "Registration");
 
         return null;
@@ -134,6 +149,6 @@ public class ActivityLogsController : Controller
     {
         IActionResult? result = await EnsureAdminAsync();
         if (result != null) return result;
-        return string.Equals(HttpContext.Session.GetString("UserType"), "SuperAdmin", StringComparison.OrdinalIgnoreCase) ? null : Forbid();
+        return SystemRoles.IsSystemOwner(HttpContext.Session.GetString("UserType")) ? null : Forbid();
     }
 }

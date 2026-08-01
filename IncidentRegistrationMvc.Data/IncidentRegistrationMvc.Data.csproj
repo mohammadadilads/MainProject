@@ -15,5 +15,11 @@
     <Compile Include="..\Services\ClientConfigurationService.cs" Link="Services\ClientConfigurationService.cs" />
     <Compile Include="..\Services\IClientLogoStorage.cs" Link="Services\IClientLogoStorage.cs" />
     <Compile Include="..\Services\ClientLogoStorage.cs" Link="Services\ClientLogoStorage.cs" />
+    <Compile Include="..\Services\AccessRightScopeService.cs" Link="Services\AccessRightScopeService.cs" />
+    <Compile Include="..\Services\NotificationOptions.cs" Link="Services\NotificationOptions.cs" />
+    <Compile Include="..\Services\INotificationSender.cs" Link="Services\INotificationSender.cs" />
+    <Compile Include="..\Services\NotificationSender.cs" Link="Services\NotificationSender.cs" />
+    <Compile Include="..\Services\MaintenanceReminderService.cs" Link="Services\MaintenanceReminderService.cs" />
+    <Compile Include="..\Services\RoleMenuService.cs" Link="Services\RoleMenuService.cs" />
   </ItemGroup>
 </Project>

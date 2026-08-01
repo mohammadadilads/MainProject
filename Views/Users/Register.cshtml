@@ -43,7 +43,8 @@
                         <label asp-for="UserType" class="form-label"></label>
                         <select asp-for="UserType" class="form-select">
                             <option value="User">User</option>
-                            @if (string.Equals(Context.Session.GetString("UserType"), "SuperAdmin", StringComparison.OrdinalIgnoreCase)) { <option value="Admin">Admin</option> }
+                            @if (IncidentRegistrationMvc.Models.SystemRoles.IsSuperAdminOrOwner(Context.Session.GetString("UserType"))) { <option value="Admin">Admin</option> }
+                            @if (IncidentRegistrationMvc.Models.SystemRoles.IsSystemOwner(Context.Session.GetString("UserType"))) { <option value="SuperAdmin">Super Admin</option> }
                         </select>
                         <span asp-validation-for="UserType" class="text-danger"></span>
                     </div>

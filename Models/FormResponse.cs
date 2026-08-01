@@ -62,7 +62,7 @@ public class FormResponse : IClientEntity
     public string Priority { get; set; } = "Low";
 
     [Display(Name = "Resolved Status")]
-    public string ResolvedStatus { get; set; } = "pending";
+    public string ResolvedStatus { get; set; } = "New";
 
     public DateTime? ResolvedOn { get; set; }
 

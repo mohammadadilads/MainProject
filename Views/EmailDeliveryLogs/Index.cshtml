@@ -1,0 +1,15 @@
+@model List<IncidentRegistrationMvc.Models.EmailDeliveryLog>
+@{ ViewData["Title"] = "Email Delivery Logs"; }
+<div class="page-heading"><div><span class="eyebrow">Notifications</span><h2>Email Delivery Logs</h2></div></div>
+<form method="get" class="row g-2 mb-3"><div class="col-md-4"><select name="status" class="form-select">
+    <option value="">All delivery statuses</option>
+    @foreach (string value in new[] { "Pending", "Sent", "Failed", "Skipped" }) { <option value="@value" selected="@(ViewBag.Status == value)">@value</option> }
+</select></div><div class="col-auto"><button class="btn btn-outline-primary">Filter</button></div></form>
+<div class="data-panel app-table-panel"><div class="table-responsive"><table class="table table-hover align-middle">
+<thead><tr><th>Created</th><th>Type</th><th>Recipient</th><th>Subject</th><th>Status</th><th>Attempts</th><th>Sent</th><th></th></tr></thead>
+<tbody>@foreach (var item in Model) { <tr>
+<td>@item.CreatedOn.ToString("dd/MM/yyyy HH:mm:ss")</td><td>@item.NotificationType</td><td>@item.ToAddress</td>
+<td>@item.Subject</td><td><span class="badge @(item.DeliveryStatus == "Sent" ? "bg-success" : item.DeliveryStatus == "Failed" ? "bg-danger" : "bg-secondary")">@item.DeliveryStatus</span></td>
+<td>@item.AttemptCount</td><td>@(item.SentOn?.ToString("dd/MM/yyyy HH:mm:ss") ?? "-")</td>
+<td><a class="btn btn-sm btn-outline-secondary" asp-action="Details" asp-route-id="@item.Id">Details</a></td>
+</tr> }</tbody></table></div></div>

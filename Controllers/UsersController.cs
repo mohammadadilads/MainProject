@@ -1,17 +1,24 @@
 using IncidentRegistrationMvc.Business;
 using IncidentRegistrationMvc.Models;
+using IncidentRegistrationMvc.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.Data.SqlClient;
 
 namespace IncidentRegistrationMvc.Controllers;
 
 public class UsersController : Controller
 {
     private readonly IApplicationService _service;
+    private readonly IAccessRightScopeService _accessScope;
     private readonly PasswordHasher<User> _passwordHasher = new();
 
-    public UsersController(IApplicationService service) => _service = service;
+    public UsersController(IApplicationService service, IAccessRightScopeService accessScope)
+    {
+        _service = service;
+        _accessScope = accessScope;
+    }
 
     public async Task<IActionResult> Index()
     {
@@ -19,9 +26,15 @@ public class UsersController : Controller
         if (authResult != null)
             return authResult;
 
-        bool superAdmin = string.Equals(HttpContext.Session.GetString("UserType"), "SuperAdmin", StringComparison.OrdinalIgnoreCase);
-        List<User> users = await _service.Query<User>()
-            .Where(x => x.UserType == "User" || (superAdmin && x.UserType == "Admin"))
+        string? currentRole = HttpContext.Session.GetString("UserType");
+        bool systemOwner = SystemRoles.IsSystemOwner(currentRole);
+        bool superAdmin = SystemRoles.IsSuperAdminOrOwner(currentRole);
+        IQueryable<User> query = _service.Query<User>()
+            .Where(x => x.UserType == SystemRoles.User ||
+                        (superAdmin && x.UserType == SystemRoles.Admin) ||
+                        (systemOwner && x.UserType == SystemRoles.SuperAdmin));
+        query = await _accessScope.ScopeUsersAsync(query);
+        List<User> users = await query
             .OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Username)
             .ToListAsync();
@@ -49,6 +62,7 @@ public class UsersController : Controller
 
         model.Username = model.Username.Trim();
         model.Email = model.Email.Trim();
+        await ValidateApprovedEmailDomainAsync(model.Email);
         ValidateRoleAssignment(model.UserType);
 
         if (await _service.Query<User>().AnyAsync(x => x.Username == model.Username))
@@ -94,12 +108,12 @@ public class UsersController : Controller
         if (authResult != null)
             return authResult;
 
-        User? user = await _service.Query<User>()
-            .FirstOrDefaultAsync(x => x.UserId == id);
+        IQueryable<User> query = await _accessScope.ScopeUsersAsync(_service.Query<User>());
+        User? user = await query.FirstOrDefaultAsync(x => x.UserId == id);
 
         if (user == null)
             return NotFound();
-        if (!CanManage(user)) return Forbid();
+        if (!CanManage(user) || !await CanManageAccessRightsAsync(user)) return Forbid();
 
         UserEditViewModel model = new()
         {
@@ -124,14 +138,15 @@ public class UsersController : Controller
 
         model.Username = model.Username.Trim();
         model.Email = model.Email.Trim();
+        await ValidateApprovedEmailDomainAsync(model.Email);
         ValidateRoleAssignment(model.UserType);
 
-        User? user = await _service.Query<User>()
-            .FirstOrDefaultAsync(x => x.UserId == model.UserId);
+        IQueryable<User> query = await _accessScope.ScopeUsersAsync(_service.Query<User>());
+        User? user = await query.FirstOrDefaultAsync(x => x.UserId == model.UserId);
 
         if (user == null)
             return NotFound();
-        if (!CanManage(user)) return Forbid();
+        if (!CanManage(user) || !await CanManageAccessRightsAsync(user)) return Forbid();
 
         if (await _service.Query<User>().AnyAsync(x => x.UserId != model.UserId && x.Username == model.Username))
         {
@@ -184,10 +199,11 @@ public class UsersController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        User? user = await _service.FindAsync<User>(id);
+        IQueryable<User> query = await _accessScope.ScopeUsersAsync(_service.Query<User>());
+        User? user = await query.FirstOrDefaultAsync(x => x.UserId == id);
         if (user == null)
             return NotFound();
-        if (!CanManage(user)) return Forbid();
+        if (!CanManage(user) || !await CanManageAccessRightsAsync(user)) return Forbid();
 
         user.IsActive = false;
         await _service.SaveChangesAsync();
@@ -210,8 +226,13 @@ public class UsersController : Controller
 
     private async Task<List<SelectListItem>> BuildAccessRightOptionsAsync(List<int> selectedIds)
     {
-        return await _service.Query<UserAccessRight>()
-            .Where(x => x.IsActive)
+        IQueryable<UserAccessRight> query = _service.Query<UserAccessRight>().Where(x => x.IsActive);
+        if (!_accessScope.IsSuperAdmin)
+        {
+            List<int> accessRightIds = await _accessScope.GetAssignedIdsAsync();
+            query = query.Where(x => accessRightIds.Contains(x.Id));
+        }
+        return await query
             .OrderBy(x => x.Name)
             .Select(x => new SelectListItem
             {
@@ -229,6 +250,12 @@ public class UsersController : Controller
             .Select(x => x.Id)
             .ToListAsync();
 
+        if (!_accessScope.IsSuperAdmin)
+        {
+            List<int> accessRightIds = await _accessScope.GetAssignedIdsAsync();
+            activeAccessRightIds = activeAccessRightIds.Intersect(accessRightIds).ToList();
+        }
+
         if (selectedAccessRightIds.Except(activeAccessRightIds).Any())
         {
             ModelState.AddModelError(nameof(UserRegistrationViewModel.SelectedAccessRightIds), "Please select valid access rights.");
@@ -245,6 +272,29 @@ public class UsersController : Controller
                 UserAccessRightId = accessRightId
             });
         }
+    }
+
+    private async Task ValidateApprovedEmailDomainAsync(string email)
+    {
+        string domain = email.Split('@').LastOrDefault()?.ToLowerInvariant() ?? string.Empty;
+        List<string> approved;
+        try
+        {
+            approved = await _service.Query<ApprovedEmailDomain>()
+                .Where(x => x.IsActive).Select(x => x.Domain.ToLower()).ToListAsync();
+        }
+        catch (SqlException ex) when (ex.Number is 208 or 207)
+        {
+            approved = [];
+        }
+
+        // Safe initial policy for installations that have not run the feature migration yet.
+        bool valid = approved.Count > 0
+            ? approved.Contains(domain)
+            : string.Equals(domain, "kfshrc.edu.sa", StringComparison.OrdinalIgnoreCase);
+        if (!valid)
+            ModelState.AddModelError(nameof(UserRegistrationViewModel.Email),
+                "Please use an approved work email address. Contact an administrator to approve another domain.");
     }
 
     private async Task<IActionResult?> EnsureAdminAsync()
@@ -272,19 +322,32 @@ public class UsersController : Controller
 
     private bool IsAdmin()
     {
-        return new[] { "Admin", "SuperAdmin" }.Contains(HttpContext.Session.GetString("UserType"), StringComparer.OrdinalIgnoreCase);
+        return SystemRoles.IsAdministrator(HttpContext.Session.GetString("UserType"));
     }
 
     private void ValidateRoleAssignment(string role)
     {
-        string[] valid = ["User", "Admin"];
-        if (!valid.Contains(role)) ModelState.AddModelError("UserType", "Invalid role.");
-        if (!string.Equals(HttpContext.Session.GetString("UserType"), "SuperAdmin", StringComparison.OrdinalIgnoreCase) && !string.Equals(role, "User", StringComparison.OrdinalIgnoreCase))
-            ModelState.AddModelError("UserType", "Only a Super Admin can assign administrator roles.");
+        string? currentRole = HttpContext.Session.GetString("UserType");
+        string[] allowed = SystemRoles.IsSystemOwner(currentRole)
+            ? [SystemRoles.User, SystemRoles.Admin, SystemRoles.SuperAdmin]
+            : SystemRoles.IsSuperAdminOrOwner(currentRole)
+                ? [SystemRoles.User, SystemRoles.Admin]
+                : [SystemRoles.User];
+        if (!allowed.Contains(role, StringComparer.OrdinalIgnoreCase))
+            ModelState.AddModelError("UserType", "You are not allowed to assign this role.");
     }
 
     private bool CanManage(User user) =>
-        !string.Equals(user.UserType, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
-        (string.Equals(HttpContext.Session.GetString("UserType"), "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
-         string.Equals(user.UserType, "User", StringComparison.OrdinalIgnoreCase));
+        !SystemRoles.IsSystemOwner(user.UserType) &&
+        (SystemRoles.IsSystemOwner(HttpContext.Session.GetString("UserType")) ||
+         (!string.Equals(user.UserType, SystemRoles.SuperAdmin, StringComparison.OrdinalIgnoreCase) &&
+          (SystemRoles.IsSuperAdminOrOwner(HttpContext.Session.GetString("UserType")) ||
+           string.Equals(user.UserType, SystemRoles.User, StringComparison.OrdinalIgnoreCase))));
+
+    private async Task<bool> CanManageAccessRightsAsync(User user)
+    {
+        if (_accessScope.IsSuperAdmin) return true;
+        List<int> accessRightIds = await _accessScope.GetAssignedIdsAsync();
+        return user.AccessRights.All(x => accessRightIds.Contains(x.UserAccessRightId));
+    }
 }

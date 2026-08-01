@@ -71,7 +71,7 @@ VALUES
 ('Adult', 1),
 ('Pediatric', 1),
 ('KACOLD', 1),
-('EB', 1),
+('EP', 1),
 ('ECG', 1);
 GO
 ALTER TABLE LocationMachineMasters

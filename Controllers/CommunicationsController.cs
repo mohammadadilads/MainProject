@@ -1,26 +1,43 @@
 using IncidentRegistrationMvc.Business;
 using IncidentRegistrationMvc.Models;
 using Microsoft.AspNetCore.Mvc;
+using IncidentRegistrationMvc.Services;
 
 namespace IncidentRegistrationMvc.Controllers;
 
 public class CommunicationsController : Controller
 {
     private readonly IApplicationService _service;
-    public CommunicationsController(IApplicationService service) => _service = service;
+    private readonly IAccessRightScopeService _accessScope;
+    public CommunicationsController(IApplicationService service, IAccessRightScopeService accessScope)
+    {
+        _service = service;
+        _accessScope = accessScope;
+    }
 
     public async Task<IActionResult> Index(int? reportId)
     {
         int? userId = await ActiveUserIdAsync();
         if (!userId.HasValue) return RedirectToAction("Login", "Account");
         bool admin = IsAdmin();
-        if (reportId.HasValue && !await _service.Query<FormResponse>().AnyAsync(x => x.Id == reportId.Value))
-            return NotFound();
+        if (reportId.HasValue)
+        {
+            IQueryable<FormResponse> reports = _service.Query<FormResponse>();
+            reports = admin ? await _accessScope.ScopeResponsesAsync(reports) : reports.Where(x => x.ReportedBy == userId);
+            if (!await reports.AnyAsync(x => x.Id == reportId.Value)) return NotFound();
+        }
         var query = _service.Query<ReportMessage>()
             .Where(x => x.SenderUserId == userId || x.RecipientUserId == userId);
+        if (admin && !_accessScope.IsSuperAdmin)
+        {
+            IQueryable<FormResponse> permittedReports = await _accessScope.ScopeResponsesAsync(_service.Query<FormResponse>());
+            IQueryable<int> permittedReportIds = permittedReports.Select(x => x.Id);
+            query = query.Where(x => x.FormResponseId == null || permittedReportIds.Contains(x.FormResponseId.Value));
+        }
         if (reportId.HasValue) query = query.Where(x => x.FormResponseId == reportId);
         ViewBag.ReportId = reportId;
-        ViewBag.Recipients = await _service.Query<User>().Where(x => x.IsActive && x.UserId != userId && (admin || x.UserType == "Admin" || x.UserType == "SuperAdmin")).OrderBy(x => x.Username).ToListAsync();
+        IQueryable<User> recipients = await GetPermittedRecipientsAsync(userId.Value, admin);
+        ViewBag.Recipients = await recipients.OrderBy(x => x.Username).ToListAsync();
         var unread = await query.Where(x => x.RecipientUserId == userId && x.ReadOn == null).ToListAsync();
         unread.ForEach(x => x.ReadOn = DateTime.Now);
         await _service.SaveChangesAsync();
@@ -32,13 +49,15 @@ public class CommunicationsController : Controller
     {
         int? userId = await ActiveUserIdAsync();
         if (!userId.HasValue) return RedirectToAction("Login", "Account");
-        if (string.IsNullOrWhiteSpace(message) || !await _service.Query<User>().AnyAsync(x => x.UserId == recipientUserId && x.IsActive))
+        IQueryable<User> recipients = await GetPermittedRecipientsAsync(userId.Value, IsAdmin());
+        if (string.IsNullOrWhiteSpace(message) || !await recipients.AnyAsync(x => x.UserId == recipientUserId))
             return RedirectToAction(nameof(Index), new { reportId });
         if (reportId.HasValue)
         {
-            var report = await _service.Query<FormResponse>().FirstOrDefaultAsync(x => x.Id == reportId.Value);
+            IQueryable<FormResponse> reports = _service.Query<FormResponse>();
+            reports = IsAdmin() ? await _accessScope.ScopeResponsesAsync(reports) : reports.Where(x => x.ReportedBy == userId);
+            var report = await reports.FirstOrDefaultAsync(x => x.Id == reportId.Value);
             if (report == null) return NotFound();
-            if (!IsAdmin() && report.ReportedBy != userId) return Forbid();
         }
         _service.Add(new ReportMessage { SenderUserId = userId.Value, RecipientUserId = recipientUserId, FormResponseId = reportId, Message = message.Trim() });
         _service.Add(new UserNotification { UserId = recipientUserId, Title = reportId.HasValue ? $"New reply on report #{reportId:0000}" : "New message", Message = message.Trim(), Url = Url.Action(nameof(Index), new { reportId }) });
@@ -64,6 +83,19 @@ public class CommunicationsController : Controller
         return Ok();
     }
 
-    private bool IsAdmin() => new[] { "Admin", "SuperAdmin" }.Contains(HttpContext.Session.GetString("UserType"), StringComparer.OrdinalIgnoreCase);
+    private bool IsAdmin() => SystemRoles.IsAdministrator(HttpContext.Session.GetString("UserType"));
+    private async Task<IQueryable<User>> GetPermittedRecipientsAsync(int userId, bool admin)
+    {
+        IQueryable<User> users = _service.Query<User>().Where(x => x.IsActive && x.UserId != userId);
+        if (_accessScope.IsSuperAdmin) return users;
+
+        IQueryable<User> scopedUsers = await _accessScope.ScopeUsersAsync(users);
+        if (!admin)
+            scopedUsers = scopedUsers.Where(x => x.UserType == "Admin");
+
+        return scopedUsers
+            .Concat(users.Where(x => x.UserType == SystemRoles.SuperAdmin || x.UserType == SystemRoles.SystemOwner))
+            .Distinct();
+    }
     private async Task<int?> ActiveUserIdAsync() { int? id = HttpContext.Session.GetInt32("UserId"); return id.HasValue && await _service.Query<User>().AnyAsync(x => x.UserId == id && x.IsActive) ? id : null; }
 }

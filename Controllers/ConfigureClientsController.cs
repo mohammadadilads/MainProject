@@ -129,8 +129,8 @@ public class ConfigureClientsController : Controller
             return RedirectToAction("Login", "Account");
         }
 
-        if (!new[] { "Admin", "SuperAdmin" }.Contains(HttpContext.Session.GetString("UserType"), StringComparer.OrdinalIgnoreCase))
-            return RedirectToAction("Create", "Registration");
+        if (!SystemRoles.IsSystemOwner(HttpContext.Session.GetString("UserType")))
+            return Forbid();
 
         return null;
     }

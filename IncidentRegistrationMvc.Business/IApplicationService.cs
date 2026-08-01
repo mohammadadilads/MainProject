@@ -11,6 +11,7 @@ public interface IApplicationService
     IQueryable<T> Query<T>() where T : class;
     Task<T?> FindUserForLoginAsync<T>(string usernameOrEmail) where T : class;
     Task<T?> FindAsync<T>(params object[] keyValues) where T : class;
+    Task<T?> FindReportForPublicLinkAsync<T>(int reportId, int clientId) where T : class;
     void Add<T>(T entity) where T : class;
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<int> MarkUnreadNotificationsReadAsync(int userId, DateTime readOn);

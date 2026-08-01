@@ -10,6 +10,11 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IClientConfigurationService, ClientConfigurationService>();
 builder.Services.AddSingleton<IClientLogoStorage, ClientLogoStorage>();
 builder.Services.AddScoped<IApplicationService, ApplicationService>();
+builder.Services.AddScoped<IAccessRightScopeService, AccessRightScopeService>();
+builder.Services.AddSingleton<IRoleMenuService, RoleMenuService>();
+builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection(NotificationOptions.SectionName));
+builder.Services.AddScoped<INotificationSender, NotificationSender>();
+builder.Services.AddHostedService<MaintenanceReminderService>();
 builder.Services.AddSession(options =>
 {
     options.IdleTimeout = TimeSpan.FromMinutes(30);

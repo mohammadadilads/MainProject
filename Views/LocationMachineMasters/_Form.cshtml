@@ -83,10 +83,26 @@
                             <span asp-validation-for="AnnualPreventiveDueDate" class="text-danger"></span>
                         </div>
                         <div class="col-md-6 d-flex align-items-end">
-                            <div class="form-check mb-2">
-                                <input asp-for="IsActive" class="form-check-input" />
-                                <label asp-for="IsActive" class="form-check-label"></label>
-                            </div>
+                            <div class="w-100"><label asp-for="WarrantyExpirationDate" class="form-label"></label><input asp-for="WarrantyExpirationDate" type="date" class="form-control" /></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="AgeClassification" class="form-label"></label><span class="required-indicator">*</span>
+                            <select asp-for="AgeClassification" class="form-select" required>
+                                @foreach (string value in IncidentRegistrationMvc.Models.LocationMachineMaster.AllowedAgeClassifications) { <option value="@value">@value</option> }
+                            </select>
+                            <span asp-validation-for="AgeClassification" class="text-danger"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="LifecycleStatus" class="form-label"></label><span class="required-indicator">*</span>
+                            <select asp-for="LifecycleStatus" class="form-select" required>
+                                @foreach (string value in IncidentRegistrationMvc.Models.LocationMachineMaster.AllowedLifecycleStatuses) { <option value="@value">@value</option> }
+                            </select>
+                            <span asp-validation-for="LifecycleStatus" class="text-danger"></span>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="LifecycleStatusReason" class="form-label"></label>
+                            <textarea asp-for="LifecycleStatusReason" rows="2" class="form-control" placeholder="Required for end-of-life or permanently unusable equipment"></textarea>
+                            <span asp-validation-for="LifecycleStatusReason" class="text-danger"></span>
                         </div>
                         <div class="col-md-6">
                             <label asp-for="Problems" class="form-label"></label>

@@ -60,6 +60,18 @@ public sealed class ApplicationService : IApplicationService
         return entity;
     }
 
+    public async Task<T?> FindReportForPublicLinkAsync<T>(int reportId, int clientId) where T : class
+    {
+        if (typeof(T) != typeof(FormResponse))
+            throw new InvalidOperationException("The public-link lookup is only valid for reports.");
+
+        FormResponse? report = await _context.FormResponses
+            .AsNoTracking()
+            .Include(x => x.ReportedByUser)
+            .FirstOrDefaultAsync(x => x.Id == reportId && x.ClientId == clientId && !x.IsDeleted);
+        return (T?)(object?)report;
+    }
+
     public async Task<T?> FindUserForLoginAsync<T>(string usernameOrEmail) where T : class
     {
         if (typeof(T) != typeof(User))

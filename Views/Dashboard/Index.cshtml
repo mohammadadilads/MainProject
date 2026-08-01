@@ -1,4 +1,4 @@
-@model List<IncidentRegistrationMvc.Models.FormResponse>
+@model IncidentRegistrationMvc.Models.DashboardViewModel
 @{
     ViewData["Title"] = "Dashboard";
     bool isAdmin = ViewBag.IsAdmin == true;
@@ -10,6 +10,19 @@
         <h2>@(isAdmin ? "Form Responses Dashboard" : "My Requests")</h2>
     </div>
 </div>
+@if (isAdmin)
+{
+<div class="row g-3 mb-4">
+@foreach (var stat in new[] {
+    ("Total Machines", Model.TotalMachines, "primary"), ("New Machines", Model.NewMachines, "success"),
+    ("Old Machines", Model.OldMachines, "secondary"), ("Active Machines", Model.ActiveMachines, "success"),
+    ("Under Maintenance", Model.UnderMaintenanceMachines, "warning"), ("End of Life", Model.EndOfLifeMachines, "danger"),
+    ("Open Reports", Model.OpenReports, "warning"), ("Completed Reports", Model.CompletedReports, "success") })
+{
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">@stat.Item1</div><div class="display-6 text-@stat.Item3">@stat.Item2</div></div></div></div>
+}
+</div>
+}
 @if (TempData["Success"] != null)
 {
     <div class="alert alert-success" role="alert">@TempData["Success"]</div>
@@ -23,10 +36,10 @@
                 </tr>
             </thead>
             <tbody>
-            @foreach (var item in Model)
+                @foreach (var item in Model.Reports)
             {
                 string priorityClass = item.Priority == "High" ? "priority-high" : item.Priority == "Medium" ? "priority-medium" : "priority-low";
-                <tr>
+                <tr id="report-@item.Id">
                     <td title="@item.ResponseId">@item.ResponseId</td>
                     <td>@item.CreatedOn.ToString("dd/MM/yyyy HH:mm")</td>
                     <td title="@(item.ReportedByUser?.Username ?? "-")">@(item.ReportedByUser?.Username ?? "-")</td>
@@ -49,9 +62,10 @@
                             <form asp-action="UpdateStatus" method="post" class="dashboard-status-form">
                                 <input type="hidden" name="id" value="@item.Id" />
                                 <select name="status" class="form-select form-select-sm">
-                                    <option selected="@(item.ResolvedStatus == "pending")">pending</option>
-                                    <option selected="@(item.ResolvedStatus == "underprocess")">underprocess</option>
-                                    <option selected="@(item.ResolvedStatus == "Resolved")">Resolved</option>
+                                    <option selected="@(item.ResolvedStatus == "New")">New</option>
+                                    <option selected="@(item.ResolvedStatus == "In Progress")">In Progress</option>
+                                    <option selected="@(item.ResolvedStatus == "Completed")">Completed</option>
+                                    <option selected="@(item.ResolvedStatus == "Closed")">Closed</option>
                                 </select>
                                 <button class="btn btn-sm btn-outline-primary" title="Save status">Save</button>
                             </form>

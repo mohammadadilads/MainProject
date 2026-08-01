@@ -1,0 +1,51 @@
+@model IncidentRegistrationMvc.Models.FormResponse
+@{
+    ViewData["Title"] = $"Report #{Model.ResponseId}";
+    string priorityClass = Model.Priority == "High" ? "priority-high" : Model.Priority == "Medium" ? "priority-medium" : "priority-low";
+}
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Maintenance report</span>
+        <h2>Report #@Model.ResponseId</h2>
+    </div>
+    <span class="badge @priorityClass">@Model.Priority</span>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-4 col-lg-3">Status</dt>
+            <dd class="col-sm-8 col-lg-9">@Model.ResolvedStatus</dd>
+            <dt class="col-sm-4 col-lg-3">Submitted on</dt>
+            <dd class="col-sm-8 col-lg-9">@Model.CreatedOn.ToString("dd/MM/yyyy HH:mm")</dd>
+            <dt class="col-sm-4 col-lg-3">Reporter</dt>
+            <dd class="col-sm-8 col-lg-9">@Model.ReporterName</dd>
+            <dt class="col-sm-4 col-lg-3">Type</dt>
+            <dd class="col-sm-8 col-lg-9">@Model.Type</dd>
+            <dt class="col-sm-4 col-lg-3">Device</dt>
+            <dd class="col-sm-8 col-lg-9">@Model.Device</dd>
+            <dt class="col-sm-4 col-lg-3">Location</dt>
+            <dd class="col-sm-8 col-lg-9">@(Model.Location ?? "-")</dd>
+            <dt class="col-sm-4 col-lg-3">Machine name</dt>
+            <dd class="col-sm-8 col-lg-9">@(Model.EchoMachine ?? "-")</dd>
+            <dt class="col-sm-4 col-lg-3">Clinical Eng. #</dt>
+            <dd class="col-sm-8 col-lg-9">@(Model.ClinicalEngNumber ?? "-")</dd>
+            <dt class="col-sm-4 col-lg-3">Serial no.</dt>
+            <dd class="col-sm-8 col-lg-9">@(Model.SerialNumber ?? "-")</dd>
+            <dt class="col-sm-4 col-lg-3">Property tag</dt>
+            <dd class="col-sm-8 col-lg-9">@(Model.PropertyTagNumber ?? "-")</dd>
+            <dt class="col-sm-4 col-lg-3">Description</dt>
+            <dd class="col-sm-8 col-lg-9">@Model.Description</dd>
+            <dt class="col-sm-4 col-lg-3">Resolved on</dt>
+            <dd class="col-sm-8 col-lg-9">@(Model.ResolvedOn?.ToString("dd/MM/yyyy HH:mm") ?? "-")</dd>
+            @if (!string.IsNullOrWhiteSpace(Model.ImagePath))
+            {
+                <dt class="col-sm-4 col-lg-3">Image</dt>
+                <dd class="col-sm-8 col-lg-9"><a href="@Model.ImagePath" target="_blank" rel="noopener">View attachment</a></dd>
+            }
+        </dl>
+    </div>
+</div>
+
+<p class="text-muted small mt-3">Anyone with this private link can view this report. Do not forward it to unauthorized recipients.</p>
