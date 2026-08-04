@@ -3,6 +3,7 @@ using IncidentRegistrationMvc.Models;
 using IncidentRegistrationMvc.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace IncidentRegistrationMvc.Controllers;
 
@@ -75,6 +76,30 @@ public class DashboardController : Controller
             return RedirectToAction("Login", "Account");
 
         SetReportData(data);
+        var unrepairedMachines = data
+            .Where(x => !IsCompletedStatus(x.ResolvedStatus))
+            .GroupBy(x => x.EchoMachine ?? x.Device)
+            .OrderByDescending(x => x.Count())
+            .ToList();
+        ViewBag.UnrepairedMachineLabels = unrepairedMachines.Select(x => x.Key).ToArray();
+        ViewBag.UnrepairedMachineCounts = unrepairedMachines.Select(x => x.Count()).ToArray();
+
+        IQueryable<LocationMachineMaster> machineQuery = _service.Query<LocationMachineMaster>()
+            .Where(x => x.IsActive);
+        if (!IsSuperAdmin())
+            machineQuery = await _accessScope.ScopeMachinesAsync(machineQuery);
+
+        DateTime today = DateTime.Today;
+        DateTime expiryLimit = today.AddDays(30);
+        List<LocationMachineMaster> expiringMachines = await machineQuery.Where(x =>
+            x.AnnualPreventiveDueDate.HasValue &&
+            x.AnnualPreventiveDueDate.Value <= expiryLimit)
+            .OrderBy(x => x.AnnualPreventiveDueDate)
+            .ToListAsync();
+        ViewBag.ExpiringMachineLabels = expiringMachines.Select(x => x.EchoMachine).ToArray();
+        ViewBag.ExpiringMachineDays = expiringMachines
+            .Select(x => (x.AnnualPreventiveDueDate!.Value.Date - today).Days)
+            .ToArray();
         return View();
     }
 

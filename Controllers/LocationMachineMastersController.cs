@@ -19,17 +19,23 @@ public class LocationMachineMastersController : Controller
     }
 
     [HttpGet("/LocationMachineMasters", Name = "MachineMasterIndex")]
-    public async Task<IActionResult> Index(string? lifecycleStatus)
+    public async Task<IActionResult> Index(string? lifecycleStatus, string? ageClassification)
     {
         IActionResult? authResult = await EnsureAdminAsync();
         if (authResult != null)
             return authResult;
 
         IQueryable<LocationMachineMaster> query = await _accessScope.ScopeMachinesAsync(_service.Query<LocationMachineMaster>());
-        if (!string.IsNullOrWhiteSpace(lifecycleStatus))
+        if (string.Equals(lifecycleStatus, "End of Life", StringComparison.OrdinalIgnoreCase))
+            query = query.Where(x => LocationMachineMaster.EndOfLifeStatuses.Contains(x.LifecycleStatus));
+        else if (!string.IsNullOrWhiteSpace(lifecycleStatus))
             query = query.Where(x => x.LifecycleStatus == lifecycleStatus);
+        if (!string.IsNullOrWhiteSpace(ageClassification))
+            query = query.Where(x => x.AgeClassification == ageClassification);
         ViewBag.LifecycleStatus = lifecycleStatus;
+        ViewBag.AgeClassification = ageClassification;
         ViewBag.LifecycleStatuses = LocationMachineMaster.AllowedLifecycleStatuses;
+        ViewBag.AgeClassifications = LocationMachineMaster.AllowedAgeClassifications;
         List<LocationMachineMaster> machines = await query
             .OrderByDescending(x => x.IsActive)
             .ThenBy(x => x.Location)

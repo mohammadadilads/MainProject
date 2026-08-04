@@ -14,12 +14,27 @@
 {
 <div class="row g-3 mb-4">
 @foreach (var stat in new[] {
-    ("Total Machines", Model.TotalMachines, "primary"), ("New Machines", Model.NewMachines, "success"),
-    ("Old Machines", Model.OldMachines, "secondary"), ("Active Machines", Model.ActiveMachines, "success"),
-    ("Under Maintenance", Model.UnderMaintenanceMachines, "warning"), ("End of Life", Model.EndOfLifeMachines, "danger"),
-    ("Open Reports", Model.OpenReports, "warning"), ("Completed Reports", Model.CompletedReports, "success") })
+    ("Total Machines", Model.TotalMachines, "primary", Url.Action("Index", "LocationMachineMasters")),
+    ("New Machines", Model.NewMachines, "success", Url.Action("Index", "LocationMachineMasters", new { ageClassification = "New Machine" })),
+    ("Old Machines", Model.OldMachines, "secondary", Url.Action("Index", "LocationMachineMasters", new { ageClassification = "Old Machine" })),
+    ("Active Machines", Model.ActiveMachines, "success", Url.Action("Index", "LocationMachineMasters", new { lifecycleStatus = "Active" })),
+    ("Under Maintenance", Model.UnderMaintenanceMachines, "warning", Url.Action("Index", "LocationMachineMasters", new { lifecycleStatus = "Under Maintenance" })),
+    ("End of Life", Model.EndOfLifeMachines, "danger", Url.Action("Index", "LocationMachineMasters", new { lifecycleStatus = "End of Life" })),
+    ("Open Reports", Model.OpenReports, "warning", (string?)null),
+    ("Completed Reports", Model.CompletedReports, "success", (string?)null) })
 {
-    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">@stat.Item1</div><div class="display-6 text-@stat.Item3">@stat.Item2</div></div></div></div>
+    <div class="col-6 col-lg-3">
+        @if (stat.Item4 != null)
+        {
+            <a href="@stat.Item4" class="card h-100 text-decoration-none text-reset" aria-label="View @stat.Item1 list">
+                <div class="card-body"><div class="text-muted small">@stat.Item1</div><div class="display-6 text-@stat.Item3">@stat.Item2</div></div>
+            </a>
+        }
+        else
+        {
+            <div class="card h-100"><div class="card-body"><div class="text-muted small">@stat.Item1</div><div class="display-6 text-@stat.Item3">@stat.Item2</div></div></div>
+        }
+    </div>
 }
 </div>
 }

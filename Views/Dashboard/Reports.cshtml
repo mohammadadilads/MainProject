@@ -14,6 +14,8 @@
     <div class="col-lg-6"><div class="card"><div class="card-body"><h5>Reports by Department / Equipment Group</h5><canvas id="departmentChart"></canvas></div></div></div>
     <div class="col-lg-6"><div class="card"><div class="card-body"><h5>Top Reporting Staff</h5><canvas id="staffChart"></canvas></div></div></div>
     <div class="col-lg-6"><div class="card"><div class="card-body"><h5>Monthly Reports</h5><canvas id="monthChart"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="card"><div class="card-body"><h5>Unrepaired Machines</h5><p class="text-muted small">Outstanding maintenance reports by machine</p><canvas id="unrepairedMachineChart"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="card"><div class="card-body"><h5>Expiry Date Machines</h5><p class="text-muted small">Annual maintenance already overdue or due within 30 days (negative values indicate days overdue)</p><canvas id="expiryMachineChart"></canvas></div></div></div>
 </div>
 
 @section Scripts {
@@ -23,11 +25,27 @@ const chart = (id, type, labels, values, label, color = '#7048a8') => new Chart(
     data: { labels, datasets: [{ label, data: values, backgroundColor: color }] },
     options: { responsive: true }
 });
-chart('priorityChart', 'pie', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.PriorityLabels)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.PriorityCounts)), 'Reports');
+const priorityLabels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.PriorityLabels));
+const priorityColors = {
+    High: '#dc3545',
+    Medium: '#ffc107',
+    Low: '#198754'
+};
+
+chart(
+    'priorityChart',
+    'pie',
+    priorityLabels,
+    @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.PriorityCounts)),
+    'Reports',
+    priorityLabels.map(priority => priorityColors[priority] ?? '#6c757d')
+);
 chart('statusChart', 'bar', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.StatusLabels)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.StatusCounts)), 'Count');
 chart('machineChart', 'bar', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.MachineLabels)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.MachineCounts)), 'Reports');
 chart('departmentChart', 'doughnut', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.DepartmentLabels)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.DepartmentCounts)), 'Reports');
 chart('staffChart', 'bar', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.StaffLabels)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.StaffCounts)), 'Submitted');
 chart('monthChart', 'line', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.MonthLabels)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.MonthCounts)), 'Reports');
+chart('unrepairedMachineChart', 'bar', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.UnrepairedMachineLabels)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.UnrepairedMachineCounts)), 'Outstanding Reports', '#fd7e14');
+chart('expiryMachineChart', 'bar', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.ExpiringMachineLabels)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.ExpiringMachineDays)), 'Days Remaining', '#dc3545');
 </script>
 }

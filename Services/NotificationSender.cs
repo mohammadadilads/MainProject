@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Mail;
 using System.Text;
+using System.Globalization;
 using IncidentRegistrationMvc.Models;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
@@ -38,10 +39,27 @@ public sealed class NotificationSender : INotificationSender
             $"New report #{report.ResponseId} – {report.Priority}", body, report.Id, null);
     }
 
-    public Task SendReportStatusChangedAsync(FormResponse report, string oldStatus, IEnumerable<string> recipients, string reportUrl) =>
-        SendEmailAsync(report.ClientId, "Report Status Changed", recipients, $"Report #{report.ResponseId} status changed",
-            $"<p>Report #{H(report.ResponseId)} changed from <strong>{H(oldStatus)}</strong> to <strong>{H(report.ResolvedStatus)}</strong>.</p><p><a href=\"{H(reportUrl)}\">View report</a></p>",
-            report.Id, null);
+    public Task SendReportStatusChangedAsync(FormResponse report, string oldStatus, IEnumerable<string> recipients, string reportUrl)
+    {
+        DateTime updatedOn = report.ResolvedOn ?? DateTime.Now;
+        string body = $"""
+            <h2>Report Status Updated</h2>
+            <p>Hello {H(report.ReporterName)},</p>
+            <p>Your maintenance report has been updated.</p>
+            <h3>Report Summary</h3>
+            <ul>
+                <li><strong>Report ID:</strong> #{H(report.ResponseId)}</li>
+                <li><strong>Asset:</strong> {H(report.EchoMachine ?? report.Device)}</li>
+                <li><strong>Previous Status:</strong> {StatusIcon(oldStatus)} {H(oldStatus)}</li>
+                <li><strong>Current Status:</strong> {StatusIcon(report.ResolvedStatus)} {H(report.ResolvedStatus)}</li>
+                <li><strong>Updated On:</strong> {updatedOn.ToString("dd MMMM yyyy • h:mm tt", CultureInfo.InvariantCulture)}</li>
+            </ul>
+            <p><a href="{H(reportUrl)}">View report</a></p>
+            """;
+
+        return SendEmailAsync(report.ClientId, "Report Status Changed", recipients, "Report Status Updated",
+            body, report.Id, null);
+    }
 
     public Task SendMaintenanceReminderAsync(LocationMachineMaster machine, IEnumerable<string> recipients, string subject, string message) =>
         SendEmailAsync(machine.ClientId, GetReminderType(subject), recipients, subject,
@@ -107,6 +125,16 @@ public sealed class NotificationSender : INotificationSender
     }
 
     private static string H(string? value) => WebUtility.HtmlEncode(value ?? "-");
+    private static string StatusIcon(string status) => status.ToLowerInvariant() switch
+    {
+        "new" => "🆕",
+        "in progress" => "🔧",
+        "completed" => "✅",
+        "closed" => "🔒",
+        "resolved" => "✅",
+        _ => "📌"
+    };
+
     private static string GetReminderType(string subject) =>
         subject.StartsWith("Overdue", StringComparison.OrdinalIgnoreCase) ? "Overdue Maintenance" :
         subject.StartsWith("Warranty", StringComparison.OrdinalIgnoreCase) ? "Warranty Expiration" : "PM Due Reminder";

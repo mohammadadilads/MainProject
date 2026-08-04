@@ -35,7 +35,7 @@ public sealed class RoleMenuService : IRoleMenuService
 
         if (SystemRoles.IsSystemOwner(role))
             return [ Dashboard, Reports, Messages, ClientConfiguration, Users, MachineMaster,
-                EmailLogs, EmailDomains, UserActivity, AllActivity];//AccessRightActivity,Registration
+                EmailDomains, UserActivity, AllActivity];//EmailLogs, AccessRightActivity,Registration
 
         if (string.Equals(role, SystemRoles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
             return [Dashboard, Reports, Messages, Users, MachineMaster, UserActivity];//AccessRightActivity
